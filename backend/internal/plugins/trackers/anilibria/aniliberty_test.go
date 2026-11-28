@@ -147,7 +147,7 @@ func TestSelectAniLibertyTorrentDoesNotMutateInput(t *testing.T) {
 	newer.UpdatedAt = older.UpdatedAt.Add(time.Hour)
 	torrents := []aniLibertyTorrent{older, newer}
 
-	selected, err := selectAniLibertyTorrent(torrents, "", "")
+	selected, err := selectAniLibertyTorrent(torrents, "", "", "")
 	if err != nil {
 		t.Fatalf("selectAniLibertyTorrent: %v", err)
 	}
@@ -166,6 +166,7 @@ func TestSelectAniLibertyTorrentFailsClosedOnMissingVariant(t *testing.T) {
 		[]aniLibertyTorrent{torrent},
 		"",
 		"Example / Different [HEVC][1-2]",
+		"",
 	)
 	if err == nil || !strings.Contains(err.Error(), "no torrent variant matches") {
 		t.Fatalf("error = %v, want missing-variant error", err)
@@ -184,7 +185,7 @@ func TestSelectAniLibertyTorrentMatchesVariantKeyAnywhereInSourceTitle(t *testin
 	// the HEVC torrent's variant key still appears inside the source title.
 	sourceTitle := "Example - AniLiberty.TOP [WEB-DL 1080p][HEVC][1-2] (batch repack)"
 
-	selected, err := selectAniLibertyTorrent([]aniLibertyTorrent{avc, hevc}, "", sourceTitle)
+	selected, err := selectAniLibertyTorrent([]aniLibertyTorrent{avc, hevc}, "", sourceTitle, "")
 	if err != nil {
 		t.Fatalf("selectAniLibertyTorrent: %v", err)
 	}
@@ -201,6 +202,7 @@ func TestSelectAniLibertyTorrentFallbackIgnoresEmptyVariantKeys(t *testing.T) {
 		[]aniLibertyTorrent{rangeOnly},
 		"",
 		"Example / Different [HEVC][1-2]",
+		"",
 	)
 	if err == nil || !strings.Contains(err.Error(), "no torrent variant matches") {
 		t.Fatalf("error = %v, want missing-variant error", err)
