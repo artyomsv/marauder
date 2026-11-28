@@ -234,6 +234,24 @@ func TestCanonicalTopicURL_RewritesMirrorHost(t *testing.T) {
 	}
 }
 
+// hostBoundTracker accepts its own host plus a second, non-mirror host whose
+// path layout differs, the way AniLiberty accepts aniliberty.top pages while
+// its Domains() lists only anilibria.tv.
+type hostBoundTracker struct{ stubDomainsTracker }
+
+func (hostBoundTracker) CanParse(u string) bool {
+	return strings.HasPrefix(u, "https://legacy.test/release/") ||
+		strings.HasPrefix(u, "https://new.test/anime/releases/")
+}
+
+func TestCanonicalTopicURL_RewriteNotParseable_KeepsInput(t *testing.T) {
+	tr := hostBoundTracker{stubDomainsTracker{domains: []string{"legacy.test"}}}
+	in := "https://new.test/anime/releases/fool-night"
+	if got := CanonicalTopicURL(tr, in); got != in {
+		t.Errorf("CanonicalTopicURL = %q, want input %q kept", got, in)
+	}
+}
+
 // canonTracker matches both canon.test and its mirror mirror.test and stores
 // whatever URL it is handed, so an integration test can prove BuildAndCreate
 // canonicalizes a mirror-host URL to the tracker's default domain before

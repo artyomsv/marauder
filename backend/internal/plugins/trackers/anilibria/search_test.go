@@ -45,7 +45,7 @@ func TestSearch_MapsReleasesToCanonicalURLs(t *testing.T) {
 	if results[0].Title != "Ван-Пис" {
 		t.Errorf("Title = %q", results[0].Title)
 	}
-	if results[0].URL != "https://aniliberty.top/anime/releases/release/one-piece/" {
+	if results[0].URL != "https://aniliberty.top/anime/releases/one-piece" {
 		t.Errorf("URL = %q", results[0].URL)
 	}
 	if results[0].Seeders != -1 || results[0].Category != "Anime" {

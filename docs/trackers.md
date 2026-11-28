@@ -548,7 +548,8 @@ make every check look like a new release.
 
 AniLiberty is the public-API exception in this group. Every topic is checked
 through the official AniLiberty v1 API. Current
-`https://aniliberty.top/anime/releases/release/<alias>` URLs use it directly.
+`https://aniliberty.top/anime/releases/<alias>` URLs use it directly, and so do
+the older `https://aniliberty.top/anime/releases/release/<alias>/` ones.
 Legacy `https://anilibria.tv/release/<slug>.html` URLs are still accepted: the
 old v3 API answers `410 Gone`, so Marauder reads the slug as the AniLiberty
 release alias instead. Topics added that way keep working, with no need to add

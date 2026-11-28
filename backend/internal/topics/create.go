@@ -344,7 +344,17 @@ func CanonicalTopicURL(tr registry.Tracker, rawURL string) string {
 	}
 	u.Scheme = "https"
 	u.Host = canonical
-	return u.String()
+	rewritten := u.String()
+	// Domains() lists mirrors of ONE site, but a tracker can also accept a
+	// host that is not a mirror: AniLiberty parses aniliberty.top release
+	// pages while its Domains() is the legacy anilibria.tv. Moving such a
+	// URL onto the canonical host produces a page the tracker rejects, so
+	// every topic add failed with "not an anilibria release URL" (issue
+	// #262). Rewrite only when the result is still the tracker's URL.
+	if !tr.CanParse(rewritten) {
+		return rawURL
+	}
+	return rewritten
 }
 
 func isUniqueViolation(err error) bool {

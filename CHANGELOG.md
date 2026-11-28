@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **AniLiberty topics can be added again.** Adding any `aniliberty.top` link
+  failed with "not an anilibria release URL": topic creation moved the link
+  onto the legacy `anilibria.tv` host before reading it. Links now keep their
+  host when the moved link would not be valid. The site's current
+  `https://aniliberty.top/anime/releases/<name>` form is also accepted, next
+  to the older `.../releases/release/<name>/` one, and search returns the
+  current form. (Ref #262)
+
 ## [1.30.0] - 2026-11-28
 
 ### Added

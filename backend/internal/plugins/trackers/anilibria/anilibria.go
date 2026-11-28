@@ -3,7 +3,8 @@
 //
 // Every topic is checked through the AniLiberty v1 API (see aniliberty.go):
 //
-//  1. Parse accepts https://aniliberty.top/anime/releases/release/<alias>/
+//  1. Parse accepts https://aniliberty.top/anime/releases/<alias>, the
+//     older .../releases/release/<alias>/ form that redirects to it,
 //     and the legacy https://anilibria.tv/release/<slug>.html form.
 //  2. Check finds the release by alias, lists its torrents and picks one
 //     variant (the Sonarr-grabbed one, else the topic's codec, else the
