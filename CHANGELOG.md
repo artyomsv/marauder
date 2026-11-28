@@ -7,7 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **AniLiberty topics can pick a codec.** Most AniLiberty releases have an AVC
+  and an HEVC torrent. The topic's Quality setting now chooses one, and new
+  topics default to AVC. Before, Marauder took the newest torrent, so one
+  topic could download both codecs. Ref #262.
+
 ### Fixed
+
+- **Topics added from anilibria.tv URLs work again.** The old anilibria.tv API
+  now answers `410 Gone`. These topics are now checked through the AniLiberty
+  API, with the old slug as the release alias. No need to add them again. A
+  mirror domain such as `aniliberty.top` is no longer used to build an API host
+  that does not exist. Ref #262.
 
 - **Client canary no longer files false issues on a registry quota.**
   lscr.io now reports its pull limit as `error from registry: retry-after:`,

@@ -546,13 +546,27 @@ from the torrent block (id, filename, size) rather than a page hash;
 seeder counts are deliberately excluded because they would otherwise
 make every check look like a new release.
 
-AniLiberty is the public-API exception in this group. Current
-`https://aniliberty.top/anime/releases/release/<alias>` URLs use the official
-AniLiberty v1 API; legacy `https://anilibria.tv/release/<slug>.html` URLs
-remain supported through the v3 API.
+AniLiberty is the public-API exception in this group. Every topic is checked
+through the official AniLiberty v1 API. Current
+`https://aniliberty.top/anime/releases/release/<alias>` URLs use it directly.
+Legacy `https://anilibria.tv/release/<slug>.html` URLs are still accepted: the
+old v3 API answers `410 Gone`, so Marauder reads the slug as the AniLiberty
+release alias instead. Topics added that way keep working, with no need to add
+them again. A mirror domain for AniLiberty does not help and is not needed: the
+API host is fixed, and the domain setting only decides which legacy page URLs
+are accepted.
+
+Most releases have two torrents, one AVC (x264) and one HEVC (x265). The
+topic's **Quality** setting picks the codec, and new topics default to AVC.
+If the release has no torrent in that codec, the check fails and retries; it
+never switches to the other codec. A topic created before this setting existed
+follows the newest torrent, which can switch codec between episodes; edit the
+topic and pick a codec to stop that. A Sonarr-created topic keeps following
+the variant Sonarr grabbed.
 
 **Validation status:** verified read-only against the live AniLiberty v1 API
-as of 2026-07 (release search and torrent listing endpoints; all torrent
+as of 2026-07, re-checked 2026-11-28 (the torrent listing returns a `codec`
+object, e.g. `{"value": "x265/HEVC", "label": "HEVC"}`; release search and torrent listing endpoints; all torrent
 records carry 40-hex infohashes, matching magnet `btih` values, and populated
 `updated_at`). The full URL → API → magnet → qBittorrent pipeline is covered
 by fixture-based e2e tests; Sonarr-created topics keep the grabbed

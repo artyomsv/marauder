@@ -44,6 +44,14 @@ type aniLibertyTorrent struct {
 	Magnet    string            `json:"magnet"`
 	UpdatedAt time.Time         `json:"updated_at"`
 	Release   aniLibertyRelease `json:"release"`
+	Codec     aniLibertyCodec   `json:"codec"`
+}
+
+// aniLibertyCodec is the torrent's video codec as the API reports it, for
+// example {"value": "x265/HEVC", "label": "HEVC"} (live, 2026-11-28).
+type aniLibertyCodec struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
 }
 
 func aniLibertyAlias(rawURL string) (string, bool) {
@@ -73,6 +81,11 @@ func aniLibertyAlias(rawURL string) (string, bool) {
 func (p *plugin) checkAniLiberty(ctx context.Context, topic *domain.Topic) (*domain.Check, error) {
 	alias := extra.String(topic.Extra, "alias", "")
 	if alias == "" {
+		// A topic added from an anilibria.tv URL before issue #262 stores
+		// only the slug, which is its release alias on AniLiberty.
+		alias = extra.String(topic.Extra, "slug", "")
+	}
+	if alias == "" {
 		return nil, errors.New("aniliberty: missing release alias")
 	}
 	release, err := p.findAniLibertyRelease(ctx, alias)
@@ -86,6 +99,7 @@ func (p *plugin) checkAniLiberty(ctx context.Context, topic *domain.Topic) (*dom
 	selected, err := selectAniLibertyTorrent(torrents,
 		extra.String(topic.Extra, domain.TopicExtraSonarrInfoHash, ""),
 		extra.String(topic.Extra, domain.TopicExtraSonarrSourceTitle, ""),
+		extra.String(topic.Extra, "quality", ""),
 	)
 	if err != nil {
 		return nil, err
@@ -142,7 +156,7 @@ func (p *plugin) fetchAniLibertyTorrents(ctx context.Context, releaseID int64, a
 		return nil, errors.New("aniliberty: invalid release id")
 	}
 	query := url.Values{}
-	query.Set("include", "hash,label,magnet,updated_at,release.id,release.alias,release.name.main")
+	query.Set("include", "hash,label,magnet,updated_at,codec,release.id,release.alias,release.name.main")
 	endpoint := strings.TrimRight(p.aniLibertyBase(), "/") + "/anime/torrents/release/" +
 		strconv.FormatInt(releaseID, 10) + "?" + query.Encode()
 	body, err := p.fetch(ctx, endpoint)
@@ -202,8 +216,29 @@ func decodeAniLibertyItems[T any](body []byte, resource string) ([]T, error) {
 	return items, nil
 }
 
-func selectAniLibertyTorrent(torrents []aniLibertyTorrent, initialHash, sourceTitle string) (*aniLibertyTorrent, error) {
+// selectAniLibertyTorrent picks the variant a check follows. A Sonarr grab
+// (initialHash, sourceTitle) names its variant exactly and wins. Otherwise
+// codec, the topic's chosen codec, narrows the list; "" keeps every
+// variant, for topics created before the choice existed. The newest of
+// what is left is selected.
+func selectAniLibertyTorrent(torrents []aniLibertyTorrent, initialHash, sourceTitle, codec string) (*aniLibertyTorrent, error) {
 	initialHash = strings.ToLower(strings.TrimSpace(initialHash))
+	codec = strings.TrimSpace(codec)
+	if initialHash == "" && sourceTitle == "" && codec != "" {
+		var matches []aniLibertyTorrent
+		for _, torrent := range torrents {
+			if torrentHasCodec(torrent, codec) {
+				matches = append(matches, torrent)
+			}
+		}
+		if len(matches) == 0 {
+			// Fail closed: taking the other codec is the switch the user
+			// chose this setting to prevent. The check retries on backoff,
+			// so it recovers once the release gets a torrent in this codec.
+			return nil, fmt.Errorf("aniliberty: release has no %s torrent", codec)
+		}
+		torrents = matches
+	}
 	if initialHash != "" {
 		for i := range torrents {
 			if strings.EqualFold(torrents[i].Hash, initialHash) {
@@ -255,6 +290,24 @@ func selectAniLibertyTorrent(torrents []aniLibertyTorrent, initialHash, sourceTi
 		return strings.Compare(a.Hash, b.Hash)
 	})
 	return &sorted[0], nil
+}
+
+// torrentHasCodec reports whether a torrent is in the codec ("AVC",
+// "HEVC"). The API's codec object decides; the "[HEVC]" tag in the label
+// is the fallback for a record without one.
+func torrentHasCodec(torrent aniLibertyTorrent, codec string) bool {
+	if torrent.Codec.Label != "" || torrent.Codec.Value != "" {
+		if strings.EqualFold(torrent.Codec.Label, codec) {
+			return true
+		}
+		for _, part := range strings.Split(torrent.Codec.Value, "/") {
+			if strings.EqualFold(strings.TrimSpace(part), codec) {
+				return true
+			}
+		}
+		return false
+	}
+	return strings.Contains(strings.ToUpper(torrent.Label), "["+strings.ToUpper(codec)+"]")
 }
 
 func sourceTitleLabel(sourceTitle string) string {
