@@ -68,6 +68,12 @@ func TestAniLibertyURLMatching(t *testing.T) {
 		{"https://www.aniliberty.top/anime/releases/release/grand-blue-season-3/", true},
 		{"https://aniliberty.top.evil.example/anime/releases/release/grand-blue-season-3", false},
 		{"https://aniliberty.top/anime/releases", false},
+		// The site's current form has no "release/" segment (issue #262).
+		{"https://aniliberty.top/anime/releases/fool-night", true},
+		{"https://aniliberty.top/anime/releases/fool-night/", true},
+		{"https://aniliberty.top/anime/releases/release/", false},
+		{"https://aniliberty.top/anime/releases/release", false},
+		{"https://aniliberty.top/anime/releases/fool-night/episodes", false},
 	}
 	for _, test := range tests {
 		if got := p.CanParse(test.url); got != test.want {

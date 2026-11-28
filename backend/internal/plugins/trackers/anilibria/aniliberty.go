@@ -63,12 +63,17 @@ func aniLibertyAlias(rawURL string) (string, bool) {
 	if host != "aniliberty.top" && host != "www.aniliberty.top" {
 		return "", false
 	}
-	const prefix = "/anime/releases/release/"
+	// The site's own form is /anime/releases/<alias>. The older
+	// /anime/releases/release/<alias>/ still works but 301s to it
+	// (live, 2026-11-28). Accept both, so a link copied from the
+	// address bar and one saved before the change both parse.
+	const prefix = "/anime/releases/"
 	if !strings.HasPrefix(parsed.EscapedPath(), prefix) {
 		return "", false
 	}
 	escapedAlias := strings.Trim(strings.TrimPrefix(parsed.EscapedPath(), prefix), "/")
-	if escapedAlias == "" || strings.Contains(escapedAlias, "/") {
+	escapedAlias = strings.TrimPrefix(escapedAlias, "release/")
+	if escapedAlias == "" || escapedAlias == "release" || strings.Contains(escapedAlias, "/") {
 		return "", false
 	}
 	alias, err := url.PathUnescape(escapedAlias)

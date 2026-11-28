@@ -48,7 +48,7 @@ func (p *plugin) Search(ctx context.Context, query string, _ *domain.TrackerCred
 		}
 		out = append(out, registry.SearchResult{
 			Title:    title,
-			URL:      "https://aniliberty.top/anime/releases/release/" + url.PathEscape(alias) + "/",
+			URL:      "https://aniliberty.top/anime/releases/" + url.PathEscape(alias),
 			Seeders:  -1,
 			Category: "Anime",
 		})
