@@ -512,7 +512,7 @@ docker run --rm -v "$PWD/backend:/backend" -w //backend golang:1.26 \
 | Plugin name | Display name | Account | Quality | Episode filter | Cloudflare |
 |---|---|---|---|---|---|
 | `anidub` | AniDub | Yes | Yes | No | No |
-| `anilibria` | AniLiberty | No (public API) | No | No | No |
+| `anilibria` | AniLiberty | No (public API) | Yes (codec: AVC or HEVC) | No | No |
 
 > **Removed 2026-08-03.** `hdclub`, `unionpeer` and `freetorrents` were
 > deleted after each of their domains was probed and found not to serve a
