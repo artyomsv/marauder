@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **AniLiberty links from the address bar are accepted.** The site now uses
-  `https://aniliberty.top/anime/releases/<name>`, and adding a topic from that
-  link failed with "not an anilibria release URL". The older
-  `.../releases/release/<name>/` form still works, and search now returns the
-  new form. (Ref #262)
+- **AniLiberty topics can be added again.** Adding any `aniliberty.top` link
+  failed with "not an anilibria release URL": topic creation moved the link
+  onto the legacy `anilibria.tv` host before reading it. Links now keep their
+  host when the moved link would not be valid. The site's current
+  `https://aniliberty.top/anime/releases/<name>` form is also accepted, next
+  to the older `.../releases/release/<name>/` one, and search returns the
+  current form. (Ref #262)
 
 ## [1.30.0] - 2026-11-28
 
