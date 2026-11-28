@@ -2,6 +2,8 @@ package anilibria
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -106,15 +108,75 @@ func TestQualities_OffersCodecs(t *testing.T) {
 	}
 }
 
+// newCodecFixturePlugin serves a release whose torrent labels carry no
+// codec tag, so only the decoded "codec" object can tell the variants
+// apart. HEVC is the newer one.
+func newCodecFixturePlugin(t *testing.T) *plugin {
+	t.Helper()
+	release := `{"id":10359,"alias":"fool-night","name":{"main":"Fool Night"}}`
+	torrent := func(hash, codec, updated string) string {
+		return `{"hash":"` + hash + `","label":"Fool Night - AniLiberty.TOP [WEB-DL 1080p][1]",` +
+			`"magnet":"magnet:?xt=urn:btih:` + hash + `","updated_at":"` + updated + `",` +
+			`"codec":` + codec + `,"release":` + release + `}`
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/app/search/releases":
+			_, _ = w.Write([]byte(`[` + release + `]`))
+		case "/api/v1/anime/torrents/release/10359":
+			_, _ = w.Write([]byte(`[` +
+				torrent(aniLibertyAVCHash, `{"value":"x264/AVC","label":"AVC"}`, "2026-11-27T21:20:56Z") + `,` +
+				torrent(aniLibertyHEVCHash, `{"value":"x265/HEVC","label":"HEVC"}`, "2026-11-27T21:21:30Z") +
+				`]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return &plugin{
+		httpClient:        &http.Client{Timeout: 5 * time.Second},
+		aniLibertyAPIBase: srv.URL + "/api/v1",
+	}
+}
+
 // TestCheck_TopicQuality_SelectsCodec runs the stored "quality" through
-// Check against the fixture API, where HEVC is the newer variant.
+// Check and the API's JSON codec object.
 func TestCheck_TopicQuality_SelectsCodec(t *testing.T) {
-	p := newAniLibertyTestPlugin(t, true)
-	topic, err := p.Parse(context.Background(), "https://aniliberty.top/anime/releases/release/grand-blue-season-3")
+	tests := []struct {
+		quality string
+		want    string
+	}{
+		{"AVC", aniLibertyAVCHash},
+		{"HEVC", aniLibertyHEVCHash},
+	}
+	for _, tt := range tests {
+		t.Run(tt.quality, func(t *testing.T) {
+			p := newCodecFixturePlugin(t)
+			topic, err := p.Parse(context.Background(), "https://aniliberty.top/anime/releases/release/fool-night/")
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			topic.Extra["quality"] = tt.quality
+			check, err := p.Check(context.Background(), topic, nil)
+			if err != nil {
+				t.Fatalf("Check: %v", err)
+			}
+			if check.Hash != tt.want {
+				t.Errorf("Check Hash = %q, want %q", check.Hash, tt.want)
+			}
+		})
+	}
+}
+
+// TestParse_NewTopic_DefaultsToAVC: a topic created without a choice gets
+// AVC, even though HEVC is newer.
+func TestParse_NewTopic_DefaultsToAVC(t *testing.T) {
+	p := newCodecFixturePlugin(t)
+	topic, err := p.Parse(context.Background(), "https://aniliberty.top/anime/releases/release/fool-night/")
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	topic.Extra["quality"] = "AVC"
 	check, err := p.Check(context.Background(), topic, nil)
 	if err != nil {
 		t.Fatalf("Check: %v", err)

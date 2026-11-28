@@ -96,6 +96,10 @@ func (p *plugin) CanParse(rawURL string) bool {
 	return ok
 }
 
+// Parse seeds the default codec, so a topic created without a choice (the
+// API, the Sonarr poller) does not follow whichever torrent is newest. An
+// explicit quality from the creator overwrites it. Topics stored before
+// this keep an empty value: Parse runs only at create time.
 func (p *plugin) Parse(_ context.Context, rawURL string) (*domain.Topic, error) {
 	if alias, ok := aniLibertyAlias(rawURL); ok {
 		return &domain.Topic{
@@ -105,6 +109,7 @@ func (p *plugin) Parse(_ context.Context, rawURL string) (*domain.Topic, error) 
 			Extra: map[string]any{
 				"provider": aniLibertyProvider,
 				"alias":    alias,
+				"quality":  codecAVC,
 			},
 		}, nil
 	}
@@ -120,6 +125,7 @@ func (p *plugin) Parse(_ context.Context, rawURL string) (*domain.Topic, error) 
 			"provider": aniLibertyProvider,
 			"alias":    m[2],
 			"slug":     m[2],
+			"quality":  codecAVC,
 		},
 	}, nil
 }
