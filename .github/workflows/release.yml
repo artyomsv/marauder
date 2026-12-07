@@ -152,7 +152,7 @@ jobs:
           [ "$fail" -eq 0 ]
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign image with cosign (keyless)
         env:
@@ -160,7 +160,7 @@ jobs:
         run: cosign sign --yes "$IMG"
 
       - name: Generate SBOM (CycloneDX)
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ${{ env.REGISTRY }}/${{ env.OWNER }}/marauder-${{ matrix.image.name }}@${{ steps.push.outputs.digest }}
           format: cyclonedx-json
@@ -250,7 +250,7 @@ jobs:
       # release. Keeping asset attachment out of the gating step makes the
       # release reliable and the downstream sync run every time.
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ steps.changelog.outputs.tag }}
           name: Marauder ${{ steps.changelog.outputs.tag }}
