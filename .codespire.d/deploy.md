@@ -17,7 +17,7 @@ blocking: true
 - Compose gateways resolve `backend`/`frontend` per request through Docker DNS (`resolver 127.0.0.11`, variables in `proxy_pass`), never through static `upstream` blocks.
 - Only the gateway publishes a host port in `docker-compose.yml` and `docker-compose.ghcr.yml`; extra ports belong in the dev/sso overlays, in 34xxx.
 - A stack or chart that bundles FlareSolverr for Marauder also points `MARAUDER_FLARESOLVERR_URL` at it (`docker-compose.solver.yml`; the chart while `arr.flaresolverr.enabled`). The chart rejects `config.MARAUDER_FLARESOLVERR_URL` while its bundled solver is on and accepts it for an external solver when it is off (`validations.yaml`, `render.sh`). FlareSolverr is never a Compose profile on the base file.
-- Third-party images in the production, ghcr, solver and arr stacks are pinned by tag and digest; test-client and Helm-bundled images are pinned by tag. `:latest` is allowed only in `docker-compose.dev.yml` and the acceptance `latest` channel.
+- A third-party image added to the production, ghcr, solver or arr stacks is pinned by digest (Postgres, FlareSolverr, Prowlarr, Sonarr are; the `nginx` gateway is still tag-only); test-client and Helm-bundled images are pinned at least by version tag. `:latest` is allowed only in `docker-compose.dev.yml` and the acceptance `latest` channel.
 - Standalone stacks that join Marauder's network use an `external: true` network named from `${MARAUDER_NETWORK:-deploy_default}`.
 - Acceptance and test stacks use their own Compose project name (`marauder-acceptance`, ...), never the default `deploy` project.
 
@@ -26,7 +26,7 @@ blocking: true
 - Runtime images carry no tool nothing uses (the frontend healthcheck is busybox `wget`, not curl).
 
 ## CI and release
-- Workflow `permissions` default to `contents: read`; a job widens only what it needs.
+- Every workflow declares top-level `permissions`. A new workflow starts at `contents: read` and widens per job; only workflows that push or merge (`release.yml`, `auto-release.yml`, `dependabot-auto-merge.yml`) hold `contents: write` at the top.
 - Tools invoked by CI are pinned to a version (no `@latest` for linters/validators such as kubeconform); `govulncheck@latest` is the existing exception.
 - Version, bump and issue-number logic lives in `.github/scripts/*.sh` with its `*_test.sh`, not inline YAML; a script change updates its test.
 - `deploy/acceptance/lib.sh` registry-failure patterns stay narrow (exit 75 only for image-pull failures) and each new pattern gets a case in `lib_test.sh` from a real log line.

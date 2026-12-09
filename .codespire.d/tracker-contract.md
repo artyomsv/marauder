@@ -1,10 +1,10 @@
 ---
 kind: agent
 name: tracker-contract
-paths: ["backend/internal/plugins/trackers/**", "backend/internal/plugins/cfclearance/**", "backend/internal/plugins/captchalogin/**", "backend/internal/trackercreds/**", "backend/internal/flaresolverr/**"]
+paths: ["backend/internal/plugins/trackers/**", "backend/internal/plugins/registry/**", "backend/internal/plugins/cfclearance/**", "backend/internal/plugins/captchalogin/**", "backend/internal/trackercreds/**", "backend/internal/flaresolverr/**"]
 blocking: true
 ---
-Review Marauder tracker plugin changes against this contract. Report only breaks of these rules.
+Review tracker plugin changes against this contract. Report only breaks of it.
 
 Contract
 - `CanParse` is true only for URLs `Parse` can handle. `Parse` makes no HTTP request.
@@ -22,10 +22,10 @@ Sign-in
 - Credential-validation logins must not reuse a jar that already holds a signed-in session for that user, or a wrong password verifies green.
 
 Network
-- Every request uses `http.NewRequestWithContext` with the caller's ctx and reads the body through `io.LimitReader`.
-- Mirrorable tracker URLs use `effectiveDomain()` / `registry.ActiveDomain`; hosts are validated with `registry.DomainAllowed`, on redirects too (`CheckRedirect`). A fixed API host (AniLiberty's `anilibria.top/api/v1`) stays fixed.
+- New request code uses `http.NewRequestWithContext` with the caller's ctx and reads the body through `io.LimitReader`.
+- Mirrorable tracker URLs use `effectiveDomain()` / `registry.ActiveDomain`; hosts pass `registry.DomainAllowed`, redirects too (`CheckRedirect`); it admits only known or admin-custom hosts. A fixed API host (AniLiberty's `anilibria.top/api/v1`) stays fixed.
 - `WithDomains` lists the canonical domain first, then live mirrors only. A dead or stale-clone domain stays out of `knownDomains` (keep it in parse-only lists).
-- Several candidate hosts each get their own timeout slice of the parent ctx; the loop stops when the parent is done.
+- Each candidate host gets its own timeout slice of the parent ctx; the loop stops when the parent is done.
 - Cloudflare goes through `cfclearance` (`Apply`, `UserAgent`, `IsChallenge` on `Cf-Mitigated` + 403/503, `RetryOnChallenge` once and only on `ErrCloudflareChallenge`, `Cause`). Send the clearance's User-Agent. Never sniff body text for a challenge.
 - A rate-limit refusal names its status in the error (keep the `-> 429` marker) so `classifyError` reads it.
 
