@@ -1,11 +1,11 @@
 ---
-paths: ["backend/internal/plugins/clients/**", "backend/internal/plugins/notifiers/**", "backend/internal/plugins/registry/**"]
+paths: ["backend/internal/plugins/clients/**", "backend/internal/plugins/notifiers/**", "backend/internal/plugins/registry/**", "backend/internal/api/handlers/clients.go", "backend/internal/api/handlers/notifiers.go", "backend/internal/api/handlers/system.go", "backend/cmd/server/main.go"]
 blocking: true
 ---
 # Torrent client and notifier plugins
 
 ## Client contract
-- `rawConfig` is decrypted plaintext JSON. It is never logged, never put in an error message, never included in a list response (`clientView` omits it).
+- `rawConfig` is decrypted plaintext JSON. It is never logged and never put in an error message. `GET /clients` builds every `clientView` with a nil `Config` and `notifierView` has no config field; only the owner's user-scoped single-item GET returns a decrypted config (the client one also audits `client_config_read`).
 - The save path is computed only with `registry.EffectiveDownloadDir(base, opts.DownloadDir, opts.Category)`. Category is a path segment, not a client-native label.
 - `domain.Payload` carries exactly one of `MagnetURI` / `TorrentFile`. Every client resolves `MagnetURI` first when both are set, and keeps that order.
 - `AddOptions.Paused` is honoured or the plugin does not claim to pause. qBittorrent sends both `paused` and `stopped` (5.0 renamed the field; each version ignores the other).

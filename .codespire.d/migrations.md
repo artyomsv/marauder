@@ -18,8 +18,8 @@ Migrations are goose files embedded into the binary (`//go:embed migrations/*.sq
 - An instance-wide default goes on the singleton `settings` row (`id = 1`) as `<field>_default`, not as a new table.
 
 ## Repository SQL
-- A query run for a user that touches user-owned rows filters on the owner in the statement itself. A background-job query that acts for no user (`Topics.DueForCheck`) may read across users.
-- `topic_deliveries` stays unique on `(topic_id, infohash)`; `Deliveries.Record` uses `ON CONFLICT DO NOTHING`. Anything that must re-deliver the same infohash deletes the row first (topic reset does).
+- A query run for a user that touches user-owned rows filters on the owner in the statement itself. A background-job query that acts for no user may read and write across users for its own work (`Topics.DueForCheck`, `Deliveries.ListInFlight` / `MarkCompleted`, `TopicEvents.DeleteOlderThan`).
+- `topic_deliveries` stays unique on `(topic_id, infohash)`; `Deliveries.Record` uses `ON CONFLICT DO NOTHING`. A scheduler retry of the same infohash keeps the existing row (`LatestFiles` / `LatestOther` exclude it by infohash); only an explicit topic reset clears a topic's rows (`DeleteForTopic`), and replace-on-update prunes rows whose torrent it removed (`DeleteByInfohashes`).
 - `files` JSONB on `topic_deliveries`: NULL means unknown, `[]` means a known empty list. Code must not collapse the two.
 - `ANY($n::uuid[])` never receives a nil slice; send an empty array.
 - A new or changed statement that uses JSONB operators, a `CASE`, `IS NOT DISTINCT FROM`, `COALESCE`/`LEAST`/`GREATEST` on a write, or a partial unique index gets a `//go:build integration` test under `internal/db/repo/*_integration_test.go` that runs it against real Postgres. A pgxmock test only pins SQL text and does not count.

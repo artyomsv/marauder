@@ -4,11 +4,11 @@ name: tracker-contract
 paths: ["backend/internal/plugins/trackers/**", "backend/internal/plugins/cfclearance/**", "backend/internal/plugins/captchalogin/**", "backend/internal/trackercreds/**", "backend/internal/flaresolverr/**"]
 blocking: true
 ---
-You review changes to Marauder tracker plugins against the tracker contract. Report only breaks of these rules.
+Review Marauder tracker plugin changes against this contract. Report only breaks of these rules.
 
 Contract
 - `CanParse` is true only for URLs `Parse` can handle. `Parse` makes no HTTP request.
-- `Check.Hash` changes only when the release changes. A change token built from page fields excludes volatile counts (seeders, leechers, downloads, thanks).
+- `Check.Hash` changes only when the release or the topic's pending work changes (LostFilm's `eps:N/done:D/pending:P`). It excludes volatile counts (seeders, leechers, downloads, thanks).
 - `Download` returns exactly one of `MagnetURI` / `TorrentFile`. A fetched `.torrent` is checked to be bencoded (a gated `download.php` answers 200 with HTML) and, when `Check.Hash` is a torrent infohash, the file's must match it, else use the magnet if offered. A page-change token (toloka's SHA-256, LostFilm's episode counts) skips this. Infohashes come from `infohash.FromMagnet` / `FromTorrent`, not a new regex.
 - Per-episode `Download` returns `fmt.Errorf("...: %w", registry.ErrNoPendingEpisodes)` when nothing is pending.
 - A `WithFeedTitles` tracker's Check title is never used as a topic name.
@@ -22,8 +22,8 @@ Sign-in
 
 Network
 - Every request uses `http.NewRequestWithContext` with the caller's ctx and reads the body through `io.LimitReader`.
-- URLs use `effectiveDomain()` / `registry.ActiveDomain`; hosts are validated with `registry.DomainAllowed`, on redirects too (`CheckRedirect`).
-- `WithDomains` lists the canonical domain first, then live mirrors only. A dead or stale-clone domain stays out of `knownDomains` (keep it in parse-only lists) so rotation cannot strand an install on it.
+- Mirrorable tracker URLs use `effectiveDomain()` / `registry.ActiveDomain`; hosts are validated with `registry.DomainAllowed`, on redirects too (`CheckRedirect`). A fixed API host (AniLiberty's `anilibria.top/api/v1`) stays fixed.
+- `WithDomains` lists the canonical domain first, then live mirrors only. A dead or stale-clone domain stays out of `knownDomains` (keep it in parse-only lists).
 - Several candidate hosts each get their own timeout slice of the parent ctx; the loop stops when the parent is done.
 - Cloudflare goes through `cfclearance` (`Apply`, `UserAgent`, `IsChallenge` on `Cf-Mitigated` + 403/503, `RetryOnChallenge` once and only on `ErrCloudflareChallenge`, `Cause`). Send the clearance's User-Agent. Never sniff body text for a challenge.
 - A rate-limit refusal names its status in the error (keep the `-> 429` marker) so `classifyError` reads it.

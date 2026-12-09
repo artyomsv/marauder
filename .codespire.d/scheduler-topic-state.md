@@ -6,7 +6,7 @@ blocking: true
 
 ## The check-state token
 - `topics.last_checked_at` + `topics.next_check_at` together are an optimistic-concurrency token. Their only writers are `RecordCheckResult`, `ResetCheckState`, `QueueRecheck` and `Topics.Update` (shorter interval only). A new writer of either column is a new token mover and must be named as such.
-- Every write a check worker makes to its topic row (`RecordCheckResult`, `MarkEpisodeDownloaded`, `SetFolderNameSeen`, and any new one) guards on `last_checked_at IS NOT DISTINCT FROM $a AND next_check_at = $b` with the values observed at dispatch. A write whose outcome the worker acts on (`RecordCheckResult`, `MarkEpisodeDownloaded`, `VerifyCheckState`) returns `repo.ErrStaleCheckResult` on zero rows. `=` instead of `IS NOT DISTINCT FROM` breaks the post-reset NULL case.
+- Every write a check worker makes to its topic row (`RecordCheckResult`, `MarkEpisodeDownloaded`, `MarkEpisodesDownloaded`, `SetFolderNameSeen`, and any new one) guards on `last_checked_at IS NOT DISTINCT FROM $a AND next_check_at = $b` with the values observed at dispatch. A write whose outcome the worker acts on (`RecordCheckResult`, `MarkEpisode(s)Downloaded`, `VerifyCheckState`) returns `repo.ErrStaleCheckResult` on zero rows. `=` instead of `IS NOT DISTINCT FROM` breaks the post-reset NULL case.
 - `repo.ErrStaleCheckResult` is logged at Info and dropped; it stops the episode loop. It is not an error result.
 - `Topics.VerifyCheckState` runs immediately before `clientPlugin.Add`, after `planDelivery` / `planFolderName`. A plain DB error there logs a Warn and submits anyway; only a stale token aborts.
 - `Topics.UpdateExtra` gains no new callers (it overwrites the whole blob without a token).
@@ -18,7 +18,7 @@ blocking: true
 - Policy combinations are validated by `topics.ValidUpdatePolicy` on the values the topic would store, on create and update, answering 422.
 
 ## Delivery
-- Once a torrent is in the client, no failure may let an already-delivered file download: any path that cannot prove which files are new leaves the torrent paused with a note, and never fails the check (the delivery succeeded).
+- The update policy (`AddPausedOnUpdate`, `OnlyNewFiles`) applies only to an update of a non-episodic topic that already has a `LastHash`; a first delivery, the first after a reset and per-episode trackers add normally (`planDelivery`). Within that scope, once the torrent is in a client that can pause and select files, no failure may let an already-delivered file download: a path that cannot prove which files are new leaves the torrent paused with a note, and never fails the check (the delivery succeeded).
 - A client without the needed capability (`WithFileSelection`, `WithRename`) adds normally with a note; code never claims a pause or rename it could not perform.
 - `Deliveries.SetFiles` is called only after a selection succeeded. A delivery with a selection is recorded with NULL files.
 - `LatestFiles` / `LatestOther` exclude the delivery's own infohash (the retry case); the infohash is computed before the baseline read.
@@ -30,7 +30,7 @@ blocking: true
 - Only `timeout` / `unreachable` call `domains.Store.ReportFailure`. New `last_error_code` values must not be added to that set without evidence they are network faults; `solver`, `solver_missing`, `auth`, `client`, `internal` never rotate.
 - In `classifyError`, solver / clearance / Cloudflare matches stay before the HTTP-status, network and auth keyword passes.
 - On the download path, `release.found` and `check.failed` are gated on the pre-check `ConsecutiveErrors == 0`. The notify-only path does not gate `release.found`.
-- A failed download persists the old hash; a notify-only check persists the new one.
+- A failed download, and a notify-only check whose `MarkEpisodesDownloaded` fails, persist the OLD hash so the next tick retries; a successful notify-only check persists the new one. Notify-only bookkeeping runs before the announcement, so a failed mark announces nothing.
 
 ## Spacing and dispatch
 - A `WithCheckSpacing` tracker's topics run on its own lane, never the shared worker queue. `awaitCheckTurn` runs before `check.started` is emitted, before `checkCtx` is created and before the duration metric starts, and re-reads the topic after the wait.

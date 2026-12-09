@@ -6,11 +6,11 @@ blocking: true
 
 ## HTTP API
 - Handlers return errors only through `problem.Write` with a `*problem.Error` built by `problem.New` or a `problem.Err*` factory. No `http.Error`, no raw strings, no `json.NewEncoder(w).Encode(err)`. Exceptions already in place: the SSE stream handler and the router's health probe.
-- Never hand `problem.Write` a raw internal error: a non-`*problem.Error` becomes a 500 whose `detail` is `err.Error()`, which leaks SQL, hostnames or plugin output. Map it to a `problem.Err*` with a fixed detail and log the cause.
+- Never hand `problem.Write` a bare error: a non-`*problem.Error` always becomes a 500, whatever the cause (a missing row, a bad request). Wrap it in the `problem.Err*` whose status matches the failure.
 - Package-private JSON response structs in `internal/api/handlers` are named `*View` and built by a `to...View` constructor. They are never decoded from a request body.
-- Every read or write of a user-owned row (topics, clients, notifiers, tracker_credentials, topic_deliveries, topic_events) is scoped by the caller's user id in the SQL statement itself (`WHERE ... AND user_id = $n`, or a join to `topics` keyed on the owner). A not-owned id answers 404, the same as a missing one. Exception: a background job that acts for no user (the scheduler's `Topics.DueForCheck`, cleanup sweeps) may read across users, and its rows never go back to an HTTP response unfiltered.
+- Every read or write of a user-owned row (topics, clients, notifiers, tracker_credentials, topic_deliveries, topic_events) made for a request is scoped by the caller's user id in the SQL statement itself (`WHERE ... AND user_id = $n`, or a join to `topics` keyed on the owner). A not-owned id answers 404, the same as a missing one. Exception: a background job that acts for no user may read and write across users for its own bounded work (the scheduler's `Topics.DueForCheck` and its per-topic writes, the progress watcher's `Deliveries.ListInFlight`, the retention pruner's `TopicEvents.DeleteOlderThan`); its rows never go back to an HTTP response unfiltered.
 - A nullable FK on a user-owned table that the request body sets (`client_id`, `notifier_id`) is re-scoped by user id wherever it is used (`Clients.GetByID(id, uid)`, `Notifiers.ListForUser`). A new consumer that reads it back without that filter is an IDOR.
-- Admin-only endpoints are registered inside the router's `middleware.RequireAdmin` group. Settings writes are admin-only; settings reads fail open to the built-in defaults on a DB error.
+- Admin-only endpoints are registered inside the router's `middleware.RequireAdmin` group. Settings writes are admin-only. A settings read that only fills defaults (topic create's `topicDefaults`) fails open to the built-ins on a DB error.
 - A per-resource action that must not run twice concurrently uses the existing `sync.Map` single-flight pattern (429), placed after the ownership check and released with `defer`.
 
 ## Layering
@@ -26,7 +26,8 @@ blocking: true
 ## Errors and outbound calls
 - Wrap with `fmt.Errorf("...: %w", err)`; test sentinels with `errors.Is` / `errors.As`, never by string compare, except inside the scheduler's `classifyError` fallback.
 - Every outbound HTTP request is built with `http.NewRequestWithContext` from the caller's context, and every response body is read through `io.LimitReader` with an explicit cap.
-- Raw client, tracker or solver error text never reaches a notification body, a `download.submitted` note or a user-facing message: it can be an HTML error page. It goes to the log only.
+- A `download.submitted` delivery note (update-policy or folder-rename outcome) names the failed step only, never the client's error text, which can be an HTML error page; the error goes to the log (`update_policy.go` `fail`, `folderFailed`). The `check.failed` body and `last_error` carry the check's error by design.
+- An error or log line that includes an outbound URL masks its credentials first: userinfo (`flaresolverr.RedactURL`) and secret query parameters such as `apikey` / `passkey`. Decrypted client config, passwords and session cookies are never logged.
 - FlareSolverr answers HTTP 200 on a failed command; a call must check the JSON envelope `status`.
 
 ## Events, notifications, metrics
@@ -39,5 +40,5 @@ blocking: true
 - `github.com/jackc/pgx/v5` stays below v5.12.0 and `github.com/pressly/goose/v3` below v3.30.0 until pgxmock v6 is stable (pgxmock v5 does not implement `BatchResults.Tx`).
 
 ## Tests
-- A changed tracker or client plugin is tested against recorded fixtures through `httptest` (with `plugins/e2etest.HostRewriteTransport` for tracker e2e), never against a live site in the default test run.
+- A changed HTTP tracker or client plugin is tested against recorded fixtures through `httptest` (with `plugins/e2etest.HostRewriteTransport` for tracker e2e); a filesystem-only client (`downloadfolder`) is tested against `t.TempDir()`. No live site or service in the default test run.
 - A test that reads the effect of a background goroutine waits for it (channel, `Eventually`-style poll); it never asserts right after the call returns.
