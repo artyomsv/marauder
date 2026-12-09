@@ -18,7 +18,7 @@ blocking: true
 - Policy combinations are validated by `topics.ValidUpdatePolicy` on the values the topic would store, on create and update, answering 422.
 
 ## Delivery
-- The update policy (`AddPausedOnUpdate`, `OnlyNewFiles`) applies only to an update of a non-episodic topic that already has a `LastHash`; a first delivery, the first after a reset and per-episode trackers add normally (`planDelivery`). Within that scope, once the torrent is in a client that can pause and select files, no failure may let an already-delivered file download: a path that cannot prove which files are new leaves the torrent paused with a note, and never fails the check (the delivery succeeded).
+- The update policy (`AddPausedOnUpdate`, `OnlyNewFiles`) applies only to an update of a non-episodic topic that already has a `LastHash`; a first delivery, the first after a reset and per-episode trackers add normally (`planDelivery`). Within that scope, with `OnlyNewFiles` set and a client that can select files, no failure may let an already-delivered file download: a path that cannot prove which files are new leaves the torrent paused with a note, and never fails the check (the delivery succeeded). `AddPausedOnUpdate` alone only adds paused; it compares no file lists.
 - A client without the needed capability (`WithFileSelection`, `WithRename`) adds normally with a note; code never claims a pause or rename it could not perform.
 - `Deliveries.SetFiles` is called only after a selection succeeded. A delivery with a selection is recorded with NULL files.
 - `LatestFiles` / `LatestOther` exclude the delivery's own infohash (the retry case); the infohash is computed before the baseline read.

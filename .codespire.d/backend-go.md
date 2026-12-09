@@ -6,8 +6,8 @@ blocking: true
 
 ## HTTP API
 - Handlers return errors only through `problem.Write` with a `*problem.Error` built by `problem.New` or a `problem.Err*` factory. No `http.Error`, no raw strings, no `json.NewEncoder(w).Encode(err)`. Exceptions already in place: the SSE stream handler and the router's health probe.
-- Never hand `problem.Write` a bare error: a non-`*problem.Error` always becomes a 500, whatever the cause (a missing row, a bad request). Wrap it in the `problem.Err*` whose status matches the failure.
-- Package-private JSON response structs in `internal/api/handlers` are named `*View` and built by a `to...View` constructor. They are never decoded from a request body.
+- Never hand `problem.Write` a bare error: it becomes a 500 whatever the cause, with the error's text as `detail`. Use the `problem.Err*` whose status matches the failure. `detail` reaches the caller verbatim, so new code gives an internal failure a fixed detail and logs the cause; it does not pass `err.Error()` (a database, crypto or client error) into it.
+- New package-private JSON response structs in `internal/api/handlers` are named `*View`. A `*View` is never decoded from a request body.
 - Every read or write of a user-owned row (topics, clients, notifiers, tracker_credentials, topic_deliveries, topic_events) made for a request is scoped by the caller's user id in the SQL statement itself (`WHERE ... AND user_id = $n`, or a join to `topics` keyed on the owner). A not-owned id answers 404, the same as a missing one. Exception: a background job that acts for no user may read and write across users for its own bounded work (the scheduler's `Topics.DueForCheck` and its per-topic writes, the progress watcher's `Deliveries.ListInFlight`, the retention pruner's `TopicEvents.DeleteOlderThan`); its rows never go back to an HTTP response unfiltered.
 - A nullable FK on a user-owned table that the request body sets (`client_id`, `notifier_id`) is re-scoped by user id wherever it is used (`Clients.GetByID(id, uid)`, `Notifiers.ListForUser`). A new consumer that reads it back without that filter is an IDOR.
 - Admin-only endpoints are registered inside the router's `middleware.RequireAdmin` group. Settings writes are admin-only. A settings read that only fills defaults (topic create's `topicDefaults`) fails open to the built-ins on a DB error.
@@ -25,14 +25,14 @@ blocking: true
 
 ## Errors and outbound calls
 - Wrap with `fmt.Errorf("...: %w", err)`; test sentinels with `errors.Is` / `errors.As`, never by string compare, except inside the scheduler's `classifyError` fallback.
-- Every outbound HTTP request is built with `http.NewRequestWithContext` from the caller's context, and every response body is read through `io.LimitReader` with an explicit cap.
-- A `download.submitted` delivery note (update-policy or folder-rename outcome) names the failed step only, never the client's error text, which can be an HTML error page; the error goes to the log (`update_policy.go` `fail`, `folderFailed`). The `check.failed` body and `last_error` carry the check's error by design.
+- Every outbound HTTP request is built with `http.NewRequestWithContext` from the caller's context. New code reads a response body through `io.LimitReader` with an explicit cap (some client plugins still read unbounded; do not copy them).
+- A `download.submitted` delivery note (update-policy or folder-rename outcome) names the failed step only, never the client's error text, which can be an HTML error page; the error goes to the log (`fail` in `update_policy.go`, `folderFailed` in `folder_name.go`). The `check.failed` body and `last_error` carry the check's error by design.
 - An error or log line that includes an outbound URL masks its credentials first: userinfo (`flaresolverr.RedactURL`) and secret query parameters such as `apikey` / `passkey`. Decrypted client config, passwords and session cookies are never logged.
 - FlareSolverr answers HTTP 200 on a failed command; a call must check the JSON envelope `status`.
 
 ## Events, notifications, metrics
 - New event kinds are `events.Type` constants with an entry in the `policies` map (Persist / Notifiable / SSE) and are emitted only through `events.Bus.Emit`. A user's own action is not Notifiable.
-- Topic-scoped notifiable emissions stamp `SourceURL`. Notifiers omit empty `SourceURL` / `AuthorComment` fields.
+- Notifiers send `SourceURL` to third parties verbatim (the webhook's `source_url`), so it never carries a credential: a new emission masks userinfo and secret query parameters first (Torznab/Newznab topic URLs carry `apikey`) or leaves it empty. Notifiers omit empty `SourceURL` / `AuthorComment` fields.
 - Telegram messages use `parse_mode: HTML` and pass every interpolated field through `html.EscapeString`.
 - Metric names follow `marauder_<subsystem>_<name>_<unit>`. Label values are bounded sets (tracker name, client name with `clientremove.ClientLabel`'s `"unknown"` fallback, a fixed result enum). Never a user id, topic id, URL or error string.
 

@@ -9,10 +9,10 @@ blocking: false
 - Server state lives in React Query. New query keys come from `lib/queryKeys.ts` (`QK.*`); no new inline key arrays.
 - Live updates arrive through the one app-wide SSE connection (`EventStreamProvider` / `useEventStream`); routing into the cache and stores happens only in `lib/events-stream.ts` `applyEvent`. No second `EventSource`.
 - A polling fallback runs only while `useSseStatus.connected` is false.
-- Global UI state is a zustand store in `lib/`. Forms use `react-hook-form` + `zod`.
+- Global UI state is a zustand store in `lib/`.
 - Bulk actions fan out per-item calls through `mapWithConcurrency` from `lib/concurrency.ts` with at most 4 in flight. No unbounded `Promise.all` over a selection.
 - A control whose backend capability may be missing (`supports_*` on `/system/info` trackers or clients, read through `useSystemInfo`) is hidden or disabled when unsupported, not offered and left to fail.
-- A form submits the value its visible control shows. A hidden or locked field must not send a stored value the server would reject (as `TopicForm` sends `replaceDeleteData && !onlyNewFiles`).
+- A form submits the value its visible control shows. A hidden or locked field must not send a stored value the server would reject (see how `TopicForm` sends `replaceDeleteData`).
 - No placeholder data rendered as real: a missing poster hides the `<img>`, a failed load shows an error state or `—`, never a stock image or made-up value.
 
 ## UI

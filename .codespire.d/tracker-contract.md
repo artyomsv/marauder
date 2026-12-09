@@ -9,7 +9,7 @@ Review Marauder tracker plugin changes against this contract. Report only breaks
 Contract
 - `CanParse` is true only for URLs `Parse` can handle. `Parse` makes no HTTP request.
 - `Check.Hash` changes only when the release or the topic's pending work changes (LostFilm's `eps:N/done:D/pending:P`). It excludes volatile counts (seeders, leechers, downloads, thanks).
-- `Download` returns exactly one of `MagnetURI` / `TorrentFile`. A fetched `.torrent` is checked to be bencoded (a gated `download.php` answers 200 with HTML) and, when `Check.Hash` is a torrent infohash, the file's must match it, else use the magnet if offered. A page-change token (toloka's SHA-256, LostFilm's episode counts) skips this. Infohashes come from `infohash.FromMagnet` / `FromTorrent`, not a new regex.
+- `Download` returns exactly one of `MagnetURI` / `TorrentFile`. A fetched `.torrent` is used only if `infohash.FromTorrent` reads it (a gated `download.php` answers 200 with HTML).
 - Per-episode `Download` returns `fmt.Errorf("...: %w", registry.ErrNoPendingEpisodes)` when nothing is pending.
 - A `WithFeedTitles` tracker's Check title is never used as a topic name.
 
