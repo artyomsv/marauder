@@ -10,6 +10,7 @@ Contract
 - `CanParse` is true only for URLs `Parse` can handle. `Parse` makes no HTTP request.
 - `Check.Hash` changes only when the release or the topic's pending work changes (LostFilm's `eps:N/done:D/pending:P`). It excludes volatile counts (seeders, leechers, downloads, thanks).
 - `Download` returns exactly one of `MagnetURI` / `TorrentFile`. A fetched `.torrent` is used only if `infohash.FromTorrent` reads it (a gated `download.php` answers 200 with HTML).
+- `Download` gets the Check the scheduler persists; most plugins ignore it. New or changed `Download` code where `Check.Hash` is an infohash returns a file or fallback magnet of that hash (`infohash.FromPayload`), else an error.
 - Per-episode `Download` returns `fmt.Errorf("...: %w", registry.ErrNoPendingEpisodes)` when nothing is pending.
 - A `WithFeedTitles` tracker's Check title is never used as a topic name.
 

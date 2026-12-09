@@ -8,7 +8,7 @@ blocking: true
 - `topics.last_checked_at` + `topics.next_check_at` together are an optimistic-concurrency token. Their only writers are `RecordCheckResult`, `ResetCheckState`, `QueueRecheck` and `Topics.Update` (shorter interval only). A new writer of either column is a new token mover and must be named as such.
 - Every write a check worker makes to its topic row (`RecordCheckResult`, `MarkEpisodeDownloaded`, `MarkEpisodesDownloaded`, `SetFolderNameSeen`, and any new one) guards on `last_checked_at IS NOT DISTINCT FROM $a AND next_check_at = $b` with the values observed at dispatch. A write whose outcome the worker acts on (`RecordCheckResult`, `MarkEpisode(s)Downloaded`, `VerifyCheckState`) returns `repo.ErrStaleCheckResult` on zero rows. `=` instead of `IS NOT DISTINCT FROM` breaks the post-reset NULL case.
 - `repo.ErrStaleCheckResult` is logged at Info and dropped; it stops the episode loop. It is not an error result.
-- `Topics.VerifyCheckState` runs immediately before `clientPlugin.Add`, after `planDelivery` / `planFolderName`. A plain DB error there logs a Warn and submits anyway; only a stale token aborts.
+- `Topics.VerifyCheckState` runs immediately before `clientPlugin.Add` (after `planDelivery` / `planFolderName`) and before a notify-only announcement. A stale token aborts with nothing submitted or announced. Today a plain DB error there logs a Warn and proceeds; that fail-open is existing behaviour, not a requirement, and a change may make it fail closed (`errStatePersist`, retried next tick).
 - `Topics.UpdateExtra` gains no new callers (it overwrites the whole blob without a token).
 - `Deliveries.Record` is written right after a successful `Add` and before `finishDelivery`, unguarded by the token.
 
