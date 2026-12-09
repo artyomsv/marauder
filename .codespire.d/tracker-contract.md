@@ -9,7 +9,7 @@ You review changes to Marauder tracker plugins against the tracker contract. Rep
 Contract
 - `CanParse` is true only for URLs `Parse` can handle. `Parse` makes no HTTP request.
 - `Check.Hash` changes only when the release changes. A change token built from page fields excludes volatile counts (seeders, leechers, downloads, thanks).
-- `Download` returns exactly one of `MagnetURI` / `TorrentFile`. A fetched `.torrent` is checked to be bencoded (a gated `download.php` answers 200 with HTML) and its infohash must match the one `Check` derived; else fall back to the magnet. Infohashes come from `infohash.FromMagnet` / `FromTorrent`, not a new regex.
+- `Download` returns exactly one of `MagnetURI` / `TorrentFile`. A fetched `.torrent` is checked to be bencoded (a gated `download.php` answers 200 with HTML) and, when `Check.Hash` is a torrent infohash, the file's must match it, else use the magnet if offered. A page-change token (toloka's SHA-256, LostFilm's episode counts) skips this. Infohashes come from `infohash.FromMagnet` / `FromTorrent`, not a new regex.
 - Per-episode `Download` returns `fmt.Errorf("...: %w", registry.ErrNoPendingEpisodes)` when nothing is pending.
 - A `WithFeedTitles` tracker's Check title is never used as a topic name.
 
@@ -41,4 +41,3 @@ Packaging and tests
 - Register in `init()` with a blank import in `cmd/server/main.go`; package doc states validation status (alpha unless validated live).
 - Tests use recorded fixtures via `httptest` and `e2etest.HostRewriteTransport`; no live sites in the default run.
 - Do not re-add removed trackers (hdclub, unionpeer, freetorrents) without live evidence.
-- A tracker added or removed updates `site/src/data/trackers.ts`.

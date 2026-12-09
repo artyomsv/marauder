@@ -1,5 +1,5 @@
 ---
-paths: ["site/**"]
+paths: ["site/**", "backend/internal/plugins/trackers/**", "backend/internal/plugins/clients/**", "backend/internal/plugins/notifiers/**"]
 blocking: false
 ---
 # Marketing site (Astro, marauder.cc)
