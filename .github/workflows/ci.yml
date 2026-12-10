@@ -69,7 +69,8 @@ jobs:
           name: coverage-backend
           path: backend/coverage.out
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 31
+          overwrite: true
 
       # Advisory, non-blocking: govulncheck tracks the upstream advisory DB,
       # which continuously outpaces released Go patches — current stdlib
@@ -248,7 +249,8 @@ jobs:
           name: coverage-frontend
           path: frontend/coverage/lcov.info
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 31
+          overwrite: true
 
       - name: build
         run: npm run build
@@ -292,6 +294,7 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: backend/coverage.out
           flags: backend
+          disable_search: true
           fail_ci_if_error: true
 
       - name: Upload frontend coverage to Codecov
@@ -300,4 +303,5 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: frontend/coverage/lcov.info
           flags: frontend
+          disable_search: true
           fail_ci_if_error: true
