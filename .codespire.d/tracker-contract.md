@@ -1,7 +1,7 @@
 ---
 kind: agent
 name: tracker-contract
-paths: ["backend/internal/plugins/trackers/**", "backend/internal/plugins/registry/**", "backend/internal/plugins/cfclearance/**", "backend/internal/plugins/captchalogin/**", "backend/internal/trackercreds/**", "backend/internal/flaresolverr/**"]
+paths: ["backend/internal/api/handlers/credentials*.go", "backend/internal/api/handlers/credlogin.go", "backend/internal/plugins/trackers/**", "backend/internal/plugins/registry/**", "backend/internal/plugins/cfclearance/**", "backend/internal/plugins/captchalogin/**", "backend/internal/trackercreds/**", "backend/internal/flaresolverr/**"]
 blocking: true
 ---
 Report only breaks of this tracker plugin contract.

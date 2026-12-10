@@ -32,7 +32,7 @@ blocking: true
 - FlareSolverr answers HTTP 200 on a failed command; a call must check the JSON envelope `status`.
 
 ## Events, notifications, metrics
-- New event kinds are `events.Type` constants with an entry in the `policies` map (Persist / Notifiable / SSE) and are emitted only through `events.Bus.Emit`. A user's own action is not Notifiable. A new Notifiable event is also added to the subscription groups and defaults in `frontend/src/lib/events.ts`; one the UI consumes over SSE gets its handling and cache invalidation in `frontend/src/lib/events-stream.ts`, in the same change.
+- New event kinds are `events.Type` constants with an entry in the `policies` map (Persist / Notifiable / SSE) and are emitted only through `events.Bus.Emit`. A user's own action is not Notifiable. A new Notifiable event is also added to the subscription groups and defaults in `frontend/src/lib/events.ts`; one the UI consumes over SSE gets its handling in `frontend/src/lib/events-stream.ts` in the same change (a state update, a cache patch or a query invalidation, as the event needs).
 - Notifiers send `SourceURL` to third parties verbatim (the webhook's `source_url`), so it never carries a credential: a new emission masks userinfo and secret query parameters first (Torznab/Newznab topic URLs carry `apikey`) or leaves it empty. Notifiers omit empty `SourceURL` / `AuthorComment` fields.
 - Telegram messages use `parse_mode: HTML` and pass every interpolated field through `html.EscapeString`.
 - Metric names follow `marauder_<subsystem>_<name>_<unit>`. Label values are bounded sets (tracker name, client name with `clientremove.ClientLabel`'s `"unknown"` fallback, a fixed result enum). Never a user id, topic id, URL or error string.
