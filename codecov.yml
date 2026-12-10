@@ -1,0 +1,11 @@
+# CI uploads coverage twice per commit: the backend job (flag `backend`) and
+# the frontend job (flag `frontend`). Without this, Codecov posts its statuses
+# after the first upload, compares half the data with the base, and reports
+# codecov/project red for a few seconds before the second upload turns it
+# green. A reviewer that reads checks in that window sees a false failure.
+codecov:
+  notify:
+    after_n_builds: 2
+
+comment:
+  after_n_builds: 2
