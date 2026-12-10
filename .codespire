@@ -1,0 +1,11 @@
+Marauder: self-hosted torrent tracker monitor. Go backend (backend/), React admin UI (frontend/), Compose + Helm deploy (deploy/), Astro marketing site (site/). Rules for one area live in .codespire.d/.
+
+Every change must meet these:
+
+1. A change to user-visible behaviour (API, UI, notifications, config, deploy files) adds a bullet under `## [Unreleased]` in CHANGELOG.md in the same pull request.
+2. Release-stamped version literals are written only by `.github/scripts/bump-version-refs.sh`. A pull request must not change the version in `deploy/docker-compose.yml` image tags, the `${MARAUDER_VERSION:-X.Y.Z}` defaults in `deploy/docker-compose.ghcr.yml`, `MARAUDER_VERSION` in `deploy/.env.example`, `SITE.software.version` in `site/src/data/seo.ts`, the example output in `site/src/pages/install.astro`, or the release badge / latest-release marker in README.md. `seo.ts` `releaseDate` is never bumped.
+3. A structural change (new backend package, migration, `MARAUDER_*` env var, REST endpoint, registry capability interface, frontend page or store) updates CLAUDE.md in the same pull request, in the section that describes that area.
+4. Host-published ports are in 30000-49999 (this repo uses 34xxx). Container-internal ports keep their conventional values.
+5. No code, fixture, seed or doc example may point at a specific copyrighted release (a real topic URL of a film, series or game). Test fixtures use recorded HTML with ids that cannot be mistaken for a live release, or the tracker's own public pages.
+6. No new code defeats tracker protections beyond cookie-session login and the existing FlareSolverr clearance replay (`plugins/cfclearance`). No new captcha solver, browser automation or TLS-fingerprint spoofing.
+7. A known gap that the pull request deliberately leaves open gets a `techdebt/<backend|frontend>/<criticality>-<complexity>-<slug>.md` file with the Criticality / Complexity / Location / Found during / Date table.

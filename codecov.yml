@@ -1,0 +1,19 @@
+# CI uploads coverage twice per commit, both from the `coverage` job in ci.yml:
+# backend (flag `backend`) and frontend (flag `frontend`). Without this, Codecov posts its statuses
+# after the first upload, compares half the data with the base, and reports
+# codecov/project red for a few seconds before the second upload turns it
+# green. A reviewer that reads checks in that window sees a false failure.
+codecov:
+  notify:
+    after_n_builds: 2
+
+comment:
+  after_n_builds: 2
+
+# Coverage moves by a few hundredths of a percent between runs with no code
+# change (timing-dependent paths). Allow that noise; a real drop still fails.
+coverage:
+  status:
+    project:
+      default:
+        threshold: 0.1%
