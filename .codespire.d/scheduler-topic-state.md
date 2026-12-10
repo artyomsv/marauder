@@ -37,4 +37,4 @@ blocking: true
 - `DueForCheck` passes the inflight ids as `NOT (id = ANY($n::uuid[]))`; a nil slice is sent as `'{}'`, never NULL.
 
 ## Credentials in background paths
-- Any path that signs in to a tracker goes through `trackercreds.EnsureSession` (Verify-first, Login-on-miss, per tracker+user lock) or `trackercreds.Establish`. No direct plugin `Login` call. Credential trouble degrades to nil creds; it never hard-fails a create or a poll.
+- Background sign-in goes through `trackercreds.EnsureSession` or `trackercreds.Establish`. Topic creation and Sonarr use `trackercreds.Warm` for best-effort metadata. A failed scheduler sign-in stops the check and records the failure. `ErrSessionExpired` also triggers the deduplicated re-authentication notification.

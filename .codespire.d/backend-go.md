@@ -27,8 +27,8 @@ blocking: true
 ## Errors and outbound calls
 - Wrap with `fmt.Errorf("...: %w", err)`; test sentinels with `errors.Is` / `errors.As`, never by string compare, except inside the scheduler's `classifyError` fallback.
 - Every outbound HTTP request is built with `http.NewRequestWithContext` from the caller's context. New code reads a response body through `io.LimitReader` with an explicit cap (some client plugins still read unbounded; do not copy them).
-- A `download.submitted` delivery note (update-policy or folder-rename outcome) names the failed step only, never the client's error text, which can be an HTML error page; the error goes to the log (`fail` in `update_policy.go`, `folderFailed` in `folder_name.go`). The `check.failed` body and `last_error` carry the check's error by design.
-- An error or log line that includes an outbound URL masks its credentials first: userinfo (`flaresolverr.RedactURL`) and secret query parameters such as `apikey` / `passkey`. Decrypted client config, passwords and session cookies are never logged.
+- A `download.submitted` delivery note names the failed step only. Use a safe, actionable summary for the `check.failed` body and `last_error`. Keep the typed cause for classification and redact credentials before logging diagnostics.
+- Strip the entire userinfo and redact secret query parameters such as `apikey` and `passkey` before including an outbound URL in an error or log. Decrypted client config, passwords and session cookies are never logged.
 - FlareSolverr answers HTTP 200 on a failed command; a call must check the JSON envelope `status`.
 
 ## Events, notifications, metrics
