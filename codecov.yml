@@ -9,3 +9,11 @@ codecov:
 
 comment:
   after_n_builds: 2
+
+# Coverage moves by a few hundredths of a percent between runs with no code
+# change (timing-dependent paths). Allow that noise; a real drop still fails.
+coverage:
+  status:
+    project:
+      default:
+        threshold: 0.1%
