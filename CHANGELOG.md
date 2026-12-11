@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Tapochek sign-in works again.** Tapochek began refusing every login from
+  Marauder with HTTP 403 (`tapochek POST /login.php -> 403`), even with
+  correct credentials. The site now sets a test cookie on its login page and
+  expects the same number back in a hidden `cookie_test` form field. Marauder
+  now opens the login page first and sends that value with the login.
+  (artyomsv/marauder#272)
+
 ## [1.30.1] - 2026-11-28
 
 ### Fixed

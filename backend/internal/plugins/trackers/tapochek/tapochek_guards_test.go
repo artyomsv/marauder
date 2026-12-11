@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -332,6 +333,73 @@ func TestLogin_DoesNotRequestAutologin(t *testing.T) {
 		if !strings.Contains(posted, want) {
 			t.Errorf("login form %q missing %q", posted, want)
 		}
+	}
+}
+
+// TestLogin_SendsTheCookieTestTheLoginPageIssued is issue #272. The site now
+// sets a bb_test cookie on the login page and repeats its number in the
+// form's hidden cookie_test field; a POST missing either, or with numbers
+// that differ, gets 403 before the password is looked at. This fake refuses
+// exactly that way, so a Login that posts cold fails here as it did live.
+func TestLogin_SendsTheCookieTestTheLoginPageIssued(t *testing.T) {
+	const issued = "8331871449836904216"
+	var gets atomic.Int32
+	p := newTestPlugin(t, func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/login.php") {
+			_, _ = w.Write([]byte(`ok`))
+			return
+		}
+		if r.Method == http.MethodGet {
+			gets.Add(1)
+			http.SetCookie(w, &http.Cookie{Name: "bb_test", Value: issued, Path: "/"})
+			_, _ = w.Write([]byte(`<form action="./login.php" method="post">
+<input type="hidden" name="redirect" value="index.php" />
+<input type="hidden" name="cookie_test" value="` + issued + `" />
+<input type="text" class="post" name="login_username" value="" />
+</form>`))
+			return
+		}
+		_ = r.ParseForm()
+		c, err := r.Cookie("bb_test")
+		if err != nil || c.Value != issued || r.PostForm.Get("cookie_test") != issued {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: userCookie, Path: "/"})
+		http.Redirect(w, r, "https://"+defaultDomain+"/index.php", http.StatusFound)
+	})
+	if err := p.Login(context.Background(), testCreds()); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if n := gets.Load(); n != 1 {
+		t.Errorf("login page fetched %d times, want 1", n)
+	}
+}
+
+// TestLoginCookieTest_ReadsTheValueInAnyAttributeOrder pins the extraction
+// against markup shapes a template edit could produce, and its absence.
+func TestLoginCookieTest_ReadsTheValueInAnyAttributeOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name, page, want string
+	}{
+		{"live order", `<input type="hidden" name="cookie_test" value="123" />`, "123"},
+		{"value first", `<input value="456" type="hidden" name="cookie_test">`, "456"},
+		{"single quotes", `<INPUT type='hidden' name='cookie_test' value='789'>`, "789"},
+		{"other inputs around", `<input name="redirect" value="index.php"><input name="cookie_test" value="42">`, "42"},
+		{"absent", `<input name="redirect" value="index.php">`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newTestPlugin(t, func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(`<html><body><form>` + tc.page + `</form></body></html>`))
+			})
+			got, err := p.loginCookieTest(context.Background(), p.newSession())
+			if err != nil {
+				t.Fatalf("loginCookieTest: %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("cookie_test = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

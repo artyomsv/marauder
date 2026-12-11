@@ -294,6 +294,38 @@ func (p *plugin) session(creds *domain.TrackerCredential) *forumcommon.Session {
 // breaking login detection.
 var wrongCredentialsRe = regexp.MustCompile(`(?i)неверно[ае] имя пользователя|неверный пароль`)
 
+// cookieTestInputRe finds the login form's hidden cookie_test input.
+// Attribute order is not assumed: the tag is found by its name and the value
+// read from the same tag.
+var (
+	cookieTestInputRe = regexp.MustCompile(`(?i)<input\b[^>]*\bname=["']?cookie_test["']?[^>]*>`)
+	inputValueRe      = regexp.MustCompile(`(?i)\bvalue=["']?([^"'\s>]*)`)
+)
+
+// loginCookieTest opens the login page on sess and returns its cookie_test
+// value. Since 2026-12 (issue #272) the site sets a bb_test cookie on that
+// page and puts the same number in the form's hidden cookie_test field, and
+// a login POST without both — or with a number that does not match the
+// cookie — is refused with 403 before the password is even checked
+// (measured against the live site 2026-12-11). An empty result is not an
+// error: the POST is still sent, so a site that drops the check again keeps
+// working, and one that keeps it reports the 403.
+func (p *plugin) loginCookieTest(ctx context.Context, sess *forumcommon.Session) (string, error) {
+	body, err := p.get(ctx, sess, p.baseURL()+"/login.php")
+	if err != nil {
+		return "", err
+	}
+	tag := cookieTestInputRe.Find(body)
+	if tag == nil {
+		return "", nil
+	}
+	m := inputValueRe.FindSubmatch(tag)
+	if m == nil {
+		return "", nil
+	}
+	return string(m[1]), nil
+}
+
 func (p *plugin) Login(ctx context.Context, creds *domain.TrackerCredential) error {
 	if creds == nil || creds.Username == "" {
 		return errors.New("tapochek credentials are required")
@@ -303,6 +335,12 @@ func (p *plugin) Login(ctx context.Context, creds *domain.TrackerCredential) err
 	// jar must never be published in an anonymous state (see
 	// SessionStore.Invalidate's doc).
 	sess := p.newSession()
+	// The login page must be opened on THIS jar first: it sets the bb_test
+	// cookie the POST is checked against.
+	cookieTest, err := p.loginCookieTest(ctx, sess)
+	if err != nil {
+		return fmt.Errorf("tapochek login page: %w", err)
+	}
 	form := url.Values{
 		"login_username": {creds.Username},
 		"login_password": {string(creds.SecretEnc)},
@@ -319,6 +357,9 @@ func (p *plugin) Login(ctx context.Context, creds *domain.TrackerCredential) err
 		// the persistence buys nothing — while every re-login (restart, TTL
 		// expiry) would leave another live key behind. uid is set in bb_data
 		// either way.
+	}
+	if cookieTest != "" {
+		form.Set("cookie_test", cookieTest)
 	}
 	body, err := p.post(ctx, sess, p.baseURL()+"/login.php", form)
 	if err != nil {
