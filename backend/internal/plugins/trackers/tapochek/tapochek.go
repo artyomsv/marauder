@@ -64,6 +64,7 @@
 package tapochek
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -80,6 +81,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	xhtml "golang.org/x/net/html"
 
 	"github.com/artyomsv/marauder/backend/internal/domain"
 	"github.com/artyomsv/marauder/backend/internal/plugins/registry"
@@ -294,38 +297,63 @@ func (p *plugin) session(creds *domain.TrackerCredential) *forumcommon.Session {
 // breaking login detection.
 var wrongCredentialsRe = regexp.MustCompile(`(?i)неверно[ае] имя пользователя|неверный пароль`)
 
-// cookieTestInputRe finds the login form's hidden cookie_test input.
-// Attribute order is not assumed: the tag is found by its name and the value
-// read from the same tag. Whitespace around `=` is valid HTML and allowed,
-// and an attribute must follow whitespace so `data-name=` or `data-value=`
-// is never mistaken for the real one.
-var (
-	cookieTestInputRe = regexp.MustCompile(`(?i)<input\b[^>]*\sname\s*=\s*["']?cookie_test["'\s/>][^>]*>`)
-	inputValueRe      = regexp.MustCompile(`(?i)\svalue\s*=\s*["']?([^"'\s>]*)`)
-)
+// cookieTestField is the login form's hidden field that must echo the
+// bb_test cookie the login page sets.
+const cookieTestField = "cookie_test"
 
-// loginCookieTest opens the login page on sess and returns its cookie_test
-// value. Since 2026-12 (issue #272) the site sets a bb_test cookie on that
-// page and puts the same number in the form's hidden cookie_test field, and
-// a login POST without both — or with a number that does not match the
-// cookie — is refused with 403 before the password is even checked
-// (measured against the live site 2026-12-11). An empty result is not an
-// error: the POST is still sent, so a site that drops the check again keeps
-// working, and one that keeps it reports the 403.
-func (p *plugin) loginCookieTest(ctx context.Context, sess *forumcommon.Session) (string, error) {
-	body, err := p.get(ctx, sess, p.baseURL()+"/login.php")
+// loginCookieTest opens base's login page on sess and returns its
+// cookie_test value. Since 2026-12 (issue #272) the site sets a bb_test
+// cookie on that page and puts the same number in the form's hidden
+// cookie_test field, and a login POST without both — or with a number that
+// does not match the cookie — is refused with 403 before the password is
+// even checked (measured against the live site 2026-12-11). An empty result
+// is not an error: the POST is still sent, so a site that drops the check
+// again keeps working, and one that keeps it reports the 403.
+func (p *plugin) loginCookieTest(ctx context.Context, sess *forumcommon.Session, base string) (string, error) {
+	body, err := p.get(ctx, sess, base+"/login.php")
 	if err != nil {
 		return "", err
 	}
-	tag := cookieTestInputRe.Find(body)
-	if tag == nil {
-		return "", nil
+	return hiddenInputValue(body, cookieTestField), nil
+}
+
+// hiddenInputValue returns the value of the first <input> whose name is
+// exactly name, or "" when there is none.
+//
+// It tokenises rather than pattern-matching the raw page, because a regex
+// cannot tell a live tag from one inside a comment or a <script>, nor a
+// `value=` that sits inside another attribute's text (`data-help="value=9"`)
+// from the real attribute — and picking the wrong number draws the same 403
+// this field exists to avoid. The tokenizer also decodes entities, handles
+// any quoting or spacing, and matches attribute names exactly, so
+// `data-name` and `cookie_test2` never stand in for the real thing.
+func hiddenInputValue(page []byte, name string) string {
+	z := xhtml.NewTokenizer(bytes.NewReader(page))
+	for {
+		switch z.Next() {
+		case xhtml.ErrorToken:
+			return ""
+		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
+			tag, hasAttr := z.TagName()
+			if string(tag) != "input" || !hasAttr {
+				continue
+			}
+			var gotName, value string
+			for more := true; more; {
+				var k, v []byte
+				k, v, more = z.TagAttr()
+				switch string(k) {
+				case "name":
+					gotName = string(v)
+				case "value":
+					value = string(v)
+				}
+			}
+			if gotName == name {
+				return value
+			}
+		}
 	}
-	m := inputValueRe.FindSubmatch(tag)
-	if m == nil {
-		return "", nil
-	}
-	return string(m[1]), nil
 }
 
 func (p *plugin) Login(ctx context.Context, creds *domain.TrackerCredential) error {
@@ -337,11 +365,24 @@ func (p *plugin) Login(ctx context.Context, creds *domain.TrackerCredential) err
 	// jar must never be published in an anonymous state (see
 	// SessionStore.Invalidate's doc).
 	sess := p.newSession()
+	// One origin for the whole login. The bb_test cookie is host-scoped and
+	// the form value is paired with it, so resolving the domain again for
+	// the POST — an admin can switch the active mirror at any moment — could
+	// send the value to a host that never issued the cookie, and read the
+	// session from a third.
+	base := p.baseURL()
 	// The login page must be opened on THIS jar first: it sets the bb_test
 	// cookie the POST is checked against.
-	cookieTest, err := p.loginCookieTest(ctx, sess)
+	cookieTest, err := p.loginCookieTest(ctx, sess, base)
 	if err != nil {
 		return fmt.Errorf("tapochek login page: %w", err)
+	}
+	// The jar is fresh and no password has been sent, so a signed-in
+	// session now came from the login page itself. The check below could
+	// not then tell it from one the POST established, and would report a
+	// rejected password as success. Refuse rather than guess.
+	if _, ok := sessionUserID(sess, base); ok {
+		return errors.New("tapochek login failed: the login page reported a session before the password was sent")
 	}
 	form := url.Values{
 		"login_username": {creds.Username},
@@ -361,16 +402,16 @@ func (p *plugin) Login(ctx context.Context, creds *domain.TrackerCredential) err
 		// either way.
 	}
 	if cookieTest != "" {
-		form.Set("cookie_test", cookieTest)
+		form.Set(cookieTestField, cookieTest)
 	}
-	body, err := p.post(ctx, sess, p.baseURL()+"/login.php", form)
+	body, err := p.post(ctx, sess, base+"/login.php", form)
 	if err != nil {
 		return fmt.Errorf("tapochek login: %w", err)
 	}
 	// The server's own view of the jar, not a phrase in the page: a
 	// successful login answers 302 with an EMPTY body, so any body-matching
 	// check sees nothing and would report success for a wrong password too.
-	if _, ok := sessionUserID(sess, p.baseURL()); !ok {
+	if _, ok := sessionUserID(sess, base); !ok {
 		// The failure page is windows-1251 like every other page, so the
 		// message has to be decoded before it can be matched. Without this
 		// a rejected password reports the vague "no session was
