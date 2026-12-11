@@ -52,7 +52,12 @@ func e2eHandler(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case serveLogin(w, r):
 	case strings.HasPrefix(r.URL.Path, "/index.php"):
-		http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: userCookie, Path: "/"})
+		// Only a caller that already holds the session from a successful
+		// login POST gets it refreshed. Issuing it to anyone would let
+		// Verify hand out the session a broken login never established.
+		if c, err := r.Cookie(sessionCookie); err == nil && c.Value == userCookie {
+			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: userCookie, Path: "/"})
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`<html><body>ok</body></html>`))
 	case strings.HasPrefix(r.URL.Path, "/viewtopic.php"):

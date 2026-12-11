@@ -11,7 +11,9 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -260,25 +262,39 @@ func TestResolveMetadata_ReturnsTitleAndCover(t *testing.T) {
 
 // --- login and session --------------------------------------------------
 
+// loginChallenges hands out a fresh cookie_test number per login-page visit,
+// as the live site does, and remembers which ones it issued. A fixed number
+// would let a Login that posts a hardcoded value pass.
+var loginChallenges struct {
+	next   atomic.Uint64
+	issued sync.Map
+}
+
 // serveLogin answers /login.php the way the live site does since issue #272,
-// and reports whether r was a login request. A GET sets the bb_test cookie
-// and serves the recorded login page. A POST whose bb_test cookie and
-// cookie_test field are not both the issued number gets 403 before the
-// password is looked at; any other POST signs in with the live shape, a 302
-// with an EMPTY body (a body-matching check would see nothing there and
-// report success for a wrong password too).
+// and reports whether r was a login request. A GET sets a fresh bb_test
+// cookie and serves the recorded login page carrying the same number. A POST
+// whose bb_test cookie and cookie_test field are not both one issued number
+// gets 403 before the password is looked at; any other POST signs in with
+// the live shape, a 302 with an EMPTY body (a body-matching check would see
+// nothing there and report success for a wrong password too).
 func serveLogin(w http.ResponseWriter, r *http.Request) bool {
 	if !strings.HasPrefix(r.URL.Path, "/login.php") {
 		return false
 	}
 	if r.Method == http.MethodGet {
-		http.SetCookie(w, &http.Cookie{Name: "bb_test", Value: fixtureLoginCookieTest, Path: "/"})
-		_, _ = w.Write([]byte(fixtureLoginPageHTML))
+		issued := strconv.FormatUint(2000000000000000000+loginChallenges.next.Add(1), 10)
+		loginChallenges.issued.Store(issued, true)
+		http.SetCookie(w, &http.Cookie{Name: "bb_test", Value: issued, Path: "/"})
+		_, _ = w.Write([]byte(strings.Replace(fixtureLoginPageHTML, fixtureLoginCookieTest, issued, 1)))
 		return true
 	}
 	_ = r.ParseForm()
 	c, err := r.Cookie("bb_test")
-	if err != nil || c.Value != fixtureLoginCookieTest || r.PostForm.Get(cookieTestField) != fixtureLoginCookieTest {
+	if err != nil || r.PostForm.Get(cookieTestField) != c.Value {
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}
+	if _, ok := loginChallenges.issued.Load(c.Value); !ok {
 		w.WriteHeader(http.StatusForbidden)
 		return true
 	}
@@ -366,9 +382,19 @@ func TestLogin_DoesNotRequestAutologin(t *testing.T) {
 // exactly that way, so a Login that posts cold fails here as it did live.
 func TestLogin_SendsTheCookieTestTheLoginPageIssued(t *testing.T) {
 	var gets atomic.Int32
+	// credentialPosts counts login POSTs that carried the credentials. With the
+	// fake answering 403 to a mismatched pair, a successful Login after exactly
+	// one such POST proves that POST was the one accepted.
+	var credentialPosts atomic.Int32
 	p := newTestPlugin(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/login.php") {
 			gets.Add(1)
+		}
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/login.php") {
+			_ = r.ParseForm()
+			if r.PostForm.Get("login_username") == "someone" && r.PostForm.Get("login_password") == "secret" {
+				credentialPosts.Add(1)
+			}
 		}
 		if serveLogin(w, r) {
 			return
@@ -380,6 +406,9 @@ func TestLogin_SendsTheCookieTestTheLoginPageIssued(t *testing.T) {
 	}
 	if n := gets.Load(); n != 1 {
 		t.Errorf("login page fetched %d times, want 1", n)
+	}
+	if n := credentialPosts.Load(); n != 1 {
+		t.Errorf("credentials posted %d times, want 1", n)
 	}
 }
 
@@ -429,6 +458,10 @@ func TestHiddenInputValue(t *testing.T) {
 		{"value= inside another attribute", `<input type="hidden" name="cookie_test" data-help="Example value=9" value="42">`, "42"},
 		{"data- attributes are not the real ones", `<input data-name="cookie_test" name="cookie_test" data-value="9" value="10">`, "10"},
 		{"entities are decoded", `<input name="cookie_test" value="&#52;&#50;">`, "42"},
+		{"inert template copy first", `<template><input name="cookie_test" value="9"></template><input name="cookie_test" value="42">`, "42"},
+		{"self-closed template does not hide the field", `<template/><input name="cookie_test" value="42">`, "42"},
+		{"first duplicate value wins", `<input name="cookie_test" value="42" value="9">`, "42"},
+		{"first duplicate name wins", `<input name="redirect" name="cookie_test" value="9"><input name="cookie_test" value="42">`, "42"},
 		{"a longer name is not cookie_test", `<input name="cookie_test2" value="5">`, ""},
 		{"absent", `<input name="redirect" value="index.php">`, ""},
 	} {

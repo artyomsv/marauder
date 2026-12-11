@@ -327,15 +327,33 @@ func (p *plugin) loginCookieTest(ctx context.Context, sess *forumcommon.Session,
 // this field exists to avoid. The tokenizer also decodes entities, handles
 // any quoting or spacing, and matches attribute names exactly, so
 // `data-name` and `cookie_test2` never stand in for the real thing.
+//
+// Two more browser rules are followed so the number read is the one a browser
+// would submit: an input inside a <template> is inert and skipped, and when
+// a tag repeats an attribute the FIRST occurrence wins (the tokenizer itself
+// drops later copies, as a browser does; a test pins it).
 func hiddenInputValue(page []byte, name string) string {
 	z := xhtml.NewTokenizer(bytes.NewReader(page))
+	templateDepth := 0
 	for {
-		switch z.Next() {
+		tt := z.Next()
+		switch tt {
 		case xhtml.ErrorToken:
 			return ""
+		case xhtml.EndTagToken:
+			if tag, _ := z.TagName(); string(tag) == "template" && templateDepth > 0 {
+				templateDepth--
+			}
 		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
 			tag, hasAttr := z.TagName()
-			if string(tag) != "input" || !hasAttr {
+			if string(tag) == "template" {
+				// A self-closed <template/> opens nothing to close.
+				if tt == xhtml.StartTagToken {
+					templateDepth++
+				}
+				continue
+			}
+			if string(tag) != "input" || !hasAttr || templateDepth > 0 {
 				continue
 			}
 			var gotName, value string
