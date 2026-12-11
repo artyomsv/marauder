@@ -296,10 +296,12 @@ var wrongCredentialsRe = regexp.MustCompile(`(?i)неверно[ае] имя п�
 
 // cookieTestInputRe finds the login form's hidden cookie_test input.
 // Attribute order is not assumed: the tag is found by its name and the value
-// read from the same tag.
+// read from the same tag. Whitespace around `=` is valid HTML and allowed,
+// and an attribute must follow whitespace so `data-name=` or `data-value=`
+// is never mistaken for the real one.
 var (
-	cookieTestInputRe = regexp.MustCompile(`(?i)<input\b[^>]*\bname=["']?cookie_test["']?[^>]*>`)
-	inputValueRe      = regexp.MustCompile(`(?i)\bvalue=["']?([^"'\s>]*)`)
+	cookieTestInputRe = regexp.MustCompile(`(?i)<input\b[^>]*\sname\s*=\s*["']?cookie_test["'\s/>][^>]*>`)
+	inputValueRe      = regexp.MustCompile(`(?i)\svalue\s*=\s*["']?([^"'\s>]*)`)
 )
 
 // loginCookieTest opens the login page on sess and returns its cookie_test

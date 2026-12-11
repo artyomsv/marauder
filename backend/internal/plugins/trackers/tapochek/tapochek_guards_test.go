@@ -386,6 +386,10 @@ func TestLoginCookieTest_ReadsTheValueInAnyAttributeOrder(t *testing.T) {
 		{"value first", `<input value="456" type="hidden" name="cookie_test">`, "456"},
 		{"single quotes", `<INPUT type='hidden' name='cookie_test' value='789'>`, "789"},
 		{"other inputs around", `<input name="redirect" value="index.php"><input name="cookie_test" value="42">`, "42"},
+		{"spaces around =", `<input name = "cookie_test" value = "123">`, "123"},
+		{"unquoted", `<input type=hidden name=cookie_test value=77>`, "77"},
+		{"data- attributes are not the real ones", `<input data-name="cookie_test" name="cookie_test" data-value="9" value="10">`, "10"},
+		{"a longer name is not cookie_test", `<input name="cookie_test2" value="5">`, ""},
 		{"absent", `<input name="redirect" value="index.php">`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -400,6 +404,29 @@ func TestLoginCookieTest_ReadsTheValueInAnyAttributeOrder(t *testing.T) {
 				t.Errorf("cookie_test = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestLogin_LoginPageFailureIsNamed: when the login page itself cannot be
+// read, the POST is not sent (it would only draw the 403) and the error names
+// the page, not the credentials.
+func TestLogin_LoginPageFailureIsNamed(t *testing.T) {
+	var posts atomic.Int32
+	p := newTestPlugin(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts.Add(1)
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	err := p.Login(context.Background(), testCreds())
+	if err == nil {
+		t.Fatal("Login succeeded although the login page failed")
+	}
+	if !strings.Contains(err.Error(), "login page") {
+		t.Errorf("err = %v, want it to name the login page", err)
+	}
+	if n := posts.Load(); n != 0 {
+		t.Errorf("credentials were posted %d times after the login page failed", n)
 	}
 }
 
