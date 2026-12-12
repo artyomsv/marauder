@@ -11,7 +11,7 @@
 ## Issue
 
 `auto-release.yml` runs on push to master. GitHub starts no push workflow when
-the pushed commit's message holds a CI-skip token such as `[skip ci]`. 
+the pushed commit's message holds a CI-skip token such as `[skip ci]`.
 Since 2026-12-12 the repository's squash message is the pull request title with
 a blank body (`squash_merge_commit_title=PR_TITLE`,
 `squash_merge_commit_message=BLANK`), so a token in a branch commit no longer
