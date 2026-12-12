@@ -738,7 +738,12 @@ an escape hatch). The flow:
   `GET /commits/{sha}/pulls`); every other push, including its own release
   commit, finds no PR and does nothing. It used `pull_request_target`, which
   GitHub blocks on public repos by default since 2026-12-02 (every run ended
-  in a log-less `startup_failure`; v1.30.2 was cut by hand). It derives
+  in a log-less `startup_failure`; v1.30.2 was cut by hand). Runs queue with
+  `queue: max`, so none is dropped. **A CI-skip token anywhere in the squash
+  message stops the run from starting**, and GitHub copies branch commit
+  messages into it; recover with `gh workflow run auto-release.yml --ref master
+  -f sha=<merge commit>` (refused if that PR already has a release). Open gap:
+  `techdebt/backend/3-1-skip-token-suppresses-auto-release.md`. It derives
   the next semver from the merged PR's Conventional Commit **title** (squash
   subject): `feat!`/`BREAKING CHANGE`→major, `feat`→minor, `fix`/`perf`→patch,
   everything else (`chore`/`docs`/`ci`/`test`/`refactor`/`build`, incl.

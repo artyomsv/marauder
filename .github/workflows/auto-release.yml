@@ -38,16 +38,30 @@ name: Auto release on merge
 # with no log (v1.30.2 had to be cut by hand). A `push` run always has the
 # repo's secrets, for fork PRs too, and runs only trusted code from master.
 # The PR title and body are still attacker-controllable: they are read into
-# shell variables with `gh`, never inlined with ${{ }}.
+# shell variables, never inlined with ${{ }}.
+#
+# RECOVERY: GitHub starts no push run when the merge commit's message holds a
+# CI-skip token. Start this workflow by hand with that commit's full SHA:
+#   gh workflow run auto-release.yml --ref master -f sha=<merge commit>
+# A merge that already has a release is refused, so a repeat is harmless.
 on:
   push:
     branches: [master]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full SHA of the merge commit that got no release
+        required: true
+        type: string
 
 # Serialize merges so two PRs landing back-to-back can't compute the same next
-# version off the same latest tag. Never cancel — every merge must be processed.
+# version off the same latest tag. `queue: max` keeps every waiting run: the
+# default keeps only the newest, so a version-bump push could replace a fix's
+# waiting run and that fix would never be released.
 concurrency:
   group: auto-release
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: write       # commit the CHANGELOG roll + push the tag to master
@@ -61,35 +75,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
     steps:
-      - name: Find the merged pull request
-        id: pr
-        env:
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          # Only a PR whose merge commit IS this push counts. A push that
-          # merely contains a PR's commits (or no PR at all) is not a merge.
-          # Retried briefly: the commit-to-PR link can lag the push itself.
-          NUMBER=""
-          for attempt in 1 2 3; do
-            NUMBER="$(gh api "repos/$REPO/commits/$SHA/pulls" \
-              --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\" and .base.ref == \"master\") | .number] | first // empty")"
-            if [ -n "$NUMBER" ]; then break; fi
-            if [ "$attempt" -lt 3 ]; then sleep 10; fi
-          done
-          if [ -z "$NUMBER" ]; then
-            echo "No pull request was merged by $SHA — no release."
-            exit 0
-          fi
-          echo "Merged pull request: $NUMBER"
-          # Read the PR once. Every later step uses this snapshot, so the
-          # version, the changelog and the tag all describe the same text even
-          # if someone edits the PR while the job runs.
-          gh pr view "$NUMBER" --repo "$REPO" --json title,body,headRefName > "$RUNNER_TEMP/pr.json"
-          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
-
       - name: Checkout master (full history + tags)
-        if: steps.pr.outputs.number != ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: master
@@ -98,6 +84,58 @@ jobs:
           # triggers release.yml. Falls back to GITHUB_TOKEN (tag created, but
           # release.yml won't auto-start — see the header setup note).
           token: ${{ secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
+
+      - name: Find the merged pull request
+        id: pr
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          H=.github/scripts/release-helpers.sh
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$SHA" HEAD; then
+            echo "::error::'$SHA' is not a full commit SHA on master."
+            exit 1
+          fi
+          MESSAGE="$(git log -1 --format=%B "$SHA")"
+
+          # Retried: the API can fail briefly, and the commit-to-PR link can
+          # lag the push itself.
+          NUMBER=""
+          ANSWERED=false
+          for attempt in 1 2 3 4 5; do
+            if JSON="$(gh api "repos/$REPO/commits/$SHA/pulls")"; then
+              ANSWERED=true
+              NUMBER="$(printf '%s' "$JSON" | bash "$H" merged-pr "$SHA")"
+              if [ -n "$NUMBER" ]; then break; fi
+            fi
+            if [ "$attempt" -lt 5 ]; then sleep 10; fi
+          done
+
+          if [ -z "$NUMBER" ]; then
+            # Fail, never pass quietly, when a merge may have been missed.
+            CLAIMED="$(bash "$H" claimed-pr "$MESSAGE")"
+            if [ "$ANSWERED" != "true" ] || [ -n "$CLAIMED" ]; then
+              echo "::error::Could not confirm the pull request for $SHA (commit names: ${CLAIMED:-none}). Re-run this job."
+              exit 1
+            fi
+            echo "No pull request was merged by $SHA — no release."
+            exit 0
+          fi
+          echo "Merged pull request: $NUMBER"
+
+          if [ "$(git tag -l 'v*' --format='%(contents)' | bash "$H" has-release "$NUMBER")" = "yes" ]; then
+            echo "Pull request $NUMBER already has a release — skipping."
+            exit 0
+          fi
+
+          # Read the PR once. Every later step uses this snapshot, so the
+          # version, the changelog and the tag all describe the same text. The
+          # title comes from the squash commit, which an edit to the PR after
+          # the merge cannot change.
+          gh pr view "$NUMBER" --repo "$REPO" --json title,body,headRefName > "$RUNNER_TEMP/pr-live.json"
+          TITLE="$(bash "$H" release-title "$MESSAGE" "$NUMBER" "$(jq -r .title "$RUNNER_TEMP/pr-live.json")")"
+          jq --arg title "$TITLE" '.title = $title' "$RUNNER_TEMP/pr-live.json" > "$RUNNER_TEMP/pr.json"
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: Warn if RELEASE_PAT is missing
         if: steps.pr.outputs.number != ''
