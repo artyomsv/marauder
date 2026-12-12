@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.30.2] - 2026-12-12
+
 ### Fixed
 
 - **Tapochek sign-in works again.** Tapochek began refusing every login from
