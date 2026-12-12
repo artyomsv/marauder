@@ -134,8 +134,9 @@ check "merge commit uses PR title"  "feat: b" "$(release_title 'Merge pull reque
 check "other PR's suffix not used"  "feat: b" "$(release_title 'fix: a thing (#11)' 12 'feat: b')"
 
 # -------------------------------------------------------------- has-release
-check "released PR detected"        "yes" "$(printf 'fix: x\n\nPR: #12\n' | has_release 12)"
-check "PR number is not a prefix"   "no"  "$(printf 'PR: #123\n' | has_release 12)"
+check "released PR detected"        "yes" "$(printf 'fix: x\n\nPR: #12\n\036\nfix: y\n\nPR: #13\n\036\n' | has_release 12)"
+check "PR number is not a prefix"   "no"  "$(printf 'PR: #123\n\036\n' | has_release 12)"
+check "PR line in another PR's body" "no" "$(printf 'fix: x\n\nPR: #12\n\nIssues: \nPR: #300\n\036\n' | has_release 12)"
 check "no tags yet"                 "no"  "$(printf '' | has_release 12)"
 
 # ------------------------------------------------------------------- tally

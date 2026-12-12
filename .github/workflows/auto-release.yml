@@ -55,9 +55,10 @@ on:
         type: string
 
 # Serialize merges so two PRs landing back-to-back can't compute the same next
-# version off the same latest tag. `queue: max` keeps every waiting run: the
-# default keeps only the newest, so a version-bump push could replace a fix's
-# waiting run and that fix would never be released.
+# version off the same latest tag. `queue: max` keeps up to 100 waiting runs:
+# the default keeps only the newest, so a version-bump push could replace a
+# fix's waiting run and that fix would never be released. GitHub cancels a run
+# that arrives at a full queue; use RECOVERY above for it.
 concurrency:
   group: auto-release
   cancel-in-progress: false
@@ -112,18 +113,28 @@ jobs:
           done
 
           if [ -z "$NUMBER" ]; then
-            # Fail, never pass quietly, when a merge may have been missed.
-            CLAIMED="$(bash "$H" claimed-pr "$MESSAGE")"
-            if [ "$ANSWERED" != "true" ] || [ -n "$CLAIMED" ]; then
-              echo "::error::Could not confirm the pull request for $SHA (commit names: ${CLAIMED:-none}). Re-run this job."
+            if [ "$ANSWERED" != "true" ]; then
+              echo "::error::GitHub did not answer the pull request lookup for $SHA. Re-run this job."
               exit 1
             fi
+            # The commit subject may still name a PR. Ask that PR directly:
+            # it knows its own merge commit even while the link above lags.
+            CLAIMED="$(bash "$H" claimed-pr "$MESSAGE")"
+            if [ -n "$CLAIMED" ]; then
+              NUMBER="$(gh api "repos/$REPO/pulls/$CLAIMED" | jq -s . | bash "$H" merged-pr "$SHA")"
+            fi
+          fi
+          if [ -z "$NUMBER" ]; then
             echo "No pull request was merged by $SHA — no release."
             exit 0
           fi
           echo "Merged pull request: $NUMBER"
 
-          if [ "$(git tag -l 'v*' --format='%(contents)' | bash "$H" has-release "$NUMBER")" = "yes" ]; then
+          # master can move while the lookup waits; release from its tip.
+          git fetch --quiet --tags origin master
+          git reset --quiet --hard origin/master
+
+          if [ "$(git tag -l 'v*' --format='%(contents)%1e' | bash "$H" has-release "$NUMBER")" = "yes" ]; then
             echo "Pull request $NUMBER already has a release — skipping."
             exit 0
           fi
@@ -248,8 +259,9 @@ jobs:
           } > .tagmsg
 
           git tag -a "v$VER" -F .tagmsg
-          git push origin master
-          git push origin "v$VER"
+          # Both or neither: a changelog commit without its tag would make a
+          # re-run roll the changelog a second time.
+          git push --atomic origin master "v$VER"
 
           echo "### :rocket: Tagged v$VER" >> "$GITHUB_STEP_SUMMARY"
           echo "release.yml will build artifacts and publish the GitHub Release." >> "$GITHUB_STEP_SUMMARY"

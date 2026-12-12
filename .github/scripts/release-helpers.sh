@@ -13,7 +13,7 @@
 #   merged-pr    <sha>                      -> PR merged by <sha>, or nothing (stdin: API JSON)
 #   claimed-pr   "<commit-message>"         -> PR number the commit subject names, or nothing
 #   release-title "<commit-message>" <n> "<pr-title>" -> title that decides the bump
-#   has-release  <n>                        -> yes|no (stdin: tag messages)
+#   has-release  <n>                        -> yes|no (stdin: tag messages, each ended by \036)
 #   unreleased-body                         -> CHANGELOG [Unreleased] body (stdin)
 #   roll-changelog <ver> <date> [h] [bul]   -> rolled CHANGELOG (stdin -> stdout)
 #
@@ -66,12 +66,20 @@ release_title() {
 
 # --------------------------------------------------------------- has-release
 #
-# Reads release tag messages on stdin and reports whether one carries this
-# PR's "PR: #N" trailer, so running the same merge twice cannot release twice.
+# Reads release tag messages on stdin, each ended by the byte \036
+# (`git tag --format='%(contents)%1e'`), and reports whether one was cut for
+# this PR, so running the same merge twice cannot release twice. Only the LAST
+# non-empty line of a message counts: that is the "PR: #N" trailer the workflow
+# writes, while the lines above it are copied from a PR description and can
+# hold any text.
 has_release() {
-  local hits
-  hits="$(grep -cxF "PR: #$1" || true)"
-  if [[ "$hits" -gt 0 ]]; then echo "yes"; else echo "no"; fi
+  awk -v want="PR: #$1" 'BEGIN { RS = "\036"; found = "no" }
+    {
+      n = split($0, lines, "\n")
+      while (n > 0 && lines[n] ~ /^[[:space:]]*$/) n--
+      if (n > 0 && lines[n] == want) found = "yes"
+    }
+    END { print found }'
 }
 
 # ---------------------------------------------------------------- bump-level
