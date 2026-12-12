@@ -82,6 +82,10 @@ jobs:
             exit 0
           fi
           echo "Merged pull request: $NUMBER"
+          # Read the PR once. Every later step uses this snapshot, so the
+          # version, the changelog and the tag all describe the same text even
+          # if someone edits the PR while the job runs.
+          gh pr view "$NUMBER" --repo "$REPO" --json title,body,headRefName > "$RUNNER_TEMP/pr.json"
           echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: Checkout master (full history + tags)
@@ -115,8 +119,8 @@ jobs:
           PR_NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           set -euo pipefail
-          PR_TITLE="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json title --jq .title)"
-          PR_BODY="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json body --jq .body)"
+          PR_TITLE="$(jq -r .title "$RUNNER_TEMP/pr.json")"
+          PR_BODY="$(jq -r '.body // ""' "$RUNNER_TEMP/pr.json")"
           chmod +x .github/scripts/release-helpers.sh
           H=.github/scripts/release-helpers.sh
 
@@ -149,7 +153,7 @@ jobs:
           PR_NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           set -euo pipefail
-          PR_TITLE="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json title --jq .title)"
+          PR_TITLE="$(jq -r .title "$RUNNER_TEMP/pr.json")"
           H=.github/scripts/release-helpers.sh
           VER="${{ steps.ver.outputs.version }}"
           LEVEL="${{ steps.ver.outputs.level }}"
@@ -176,9 +180,9 @@ jobs:
           PR_NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           set -euo pipefail
-          PR_TITLE="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json title --jq .title)"
-          PR_BODY="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json body --jq .body)"
-          PR_HEAD="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefName --jq .headRefName)"
+          PR_TITLE="$(jq -r .title "$RUNNER_TEMP/pr.json")"
+          PR_BODY="$(jq -r '.body // ""' "$RUNNER_TEMP/pr.json")"
+          PR_HEAD="$(jq -r .headRefName "$RUNNER_TEMP/pr.json")"
           H=.github/scripts/release-helpers.sh
           VER="${{ steps.ver.outputs.version }}"
 
