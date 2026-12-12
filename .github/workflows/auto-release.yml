@@ -25,15 +25,22 @@ name: Auto release on merge
 #   tag (using GITHUB_TOKEN), but release.yml must then be started manually via
 #   its workflow_dispatch. A startup step warns when the secret is absent.
 
-# pull_request_target (not pull_request): a plain pull_request run triggered
-# by a FORK PR receives no repo secrets, so RELEASE_PAT was empty and the tag
-# push failed 403 as github-actions[bot] (first hit: PR #122). The _target
-# variant runs in base-repo context with secrets. Safe here because the job
-# only ever checks out `master` (never the PR head, so no untrusted code runs)
-# and the attacker-controllable PR title/body are passed via env, not inline.
+# Trigger: a push to master, not a pull_request event. The merged PR is looked
+# up from the pushed commit (GET /commits/{sha}/pulls) and must be merged with
+# that exact commit as its merge commit; any other push (the release's own
+# CHANGELOG commit, release.yml's version-bump commits, a direct push) finds
+# no PR and does nothing.
+#
+# History: `pull_request` gave FORK PRs no repo secrets, so RELEASE_PAT was
+# empty and the tag push failed 403 (first hit: PR 122). `pull_request_target`
+# fixed that, but since 2026-12-02 GitHub blocks `pull_request_target` on
+# public repositories by default, and every run ended in `startup_failure`
+# with no log (v1.30.2 had to be cut by hand). A `push` run always has the
+# repo's secrets, for fork PRs too, and runs only trusted code from master.
+# The PR title and body are still attacker-controllable: they are read into
+# shell variables with `gh`, never inlined with ${{ }}.
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [master]
 
 # Serialize merges so two PRs landing back-to-back can't compute the same next
@@ -43,16 +50,42 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write   # commit the CHANGELOG roll + push the tag to master
+  contents: write       # commit the CHANGELOG roll + push the tag to master
+  pull-requests: read   # find the PR merged by the pushed commit
 
 jobs:
   tag:
     name: Compute version and tag
-    # Only real merges, never a closed-without-merge.
-    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
     steps:
+      - name: Find the merged pull request
+        id: pr
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # Only a PR whose merge commit IS this push counts. A push that
+          # merely contains a PR's commits (or no PR at all) is not a merge.
+          # Retried briefly: the commit-to-PR link can lag the push itself.
+          NUMBER=""
+          for attempt in 1 2 3; do
+            NUMBER="$(gh api "repos/$REPO/commits/$SHA/pulls" \
+              --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\" and .base.ref == \"master\") | .number] | first // empty")"
+            if [ -n "$NUMBER" ]; then break; fi
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
+          if [ -z "$NUMBER" ]; then
+            echo "No pull request was merged by $SHA — no release."
+            exit 0
+          fi
+          echo "Merged pull request: $NUMBER"
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
+
       - name: Checkout master (full history + tags)
+        if: steps.pr.outputs.number != ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: master
@@ -63,6 +96,7 @@ jobs:
           token: ${{ secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
 
       - name: Warn if RELEASE_PAT is missing
+        if: steps.pr.outputs.number != ''
         # secrets can't be used in a step `if:`, so map presence to env and
         # branch inside the script.
         env:
@@ -74,13 +108,15 @@ jobs:
 
       - name: Determine bump and next version
         id: ver
-        # PR title/body are attacker-controllable; pass them through env (never
-        # inline ${{ }} in run:) to avoid shell injection.
+        if: steps.pr.outputs.number != ''
+        # PR title/body are attacker-controllable; they are read into shell
+        # variables, never inlined with ${{ }} in run:, to avoid injection.
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           set -euo pipefail
+          PR_TITLE="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json title --jq .title)"
+          PR_BODY="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json body --jq .body)"
           chmod +x .github/scripts/release-helpers.sh
           H=.github/scripts/release-helpers.sh
 
@@ -110,9 +146,10 @@ jobs:
       - name: Roll CHANGELOG.md
         if: steps.ver.outputs.release == 'true'
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           set -euo pipefail
+          PR_TITLE="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json title --jq .title)"
           H=.github/scripts/release-helpers.sh
           VER="${{ steps.ver.outputs.version }}"
           LEVEL="${{ steps.ver.outputs.level }}"
@@ -136,12 +173,12 @@ jobs:
       - name: Commit, tag and push
         if: steps.ver.outputs.release == 'true'
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD: ${{ github.event.pull_request.head.ref }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           set -euo pipefail
+          PR_TITLE="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json title --jq .title)"
+          PR_BODY="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json body --jq .body)"
+          PR_HEAD="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefName --jq .headRefName)"
           H=.github/scripts/release-helpers.sh
           VER="${{ steps.ver.outputs.version }}"
 
