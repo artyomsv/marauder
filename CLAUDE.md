@@ -739,11 +739,13 @@ an escape hatch). The flow:
   commit, finds no PR and does nothing. It used `pull_request_target`, which
   GitHub blocks on public repos by default since 2026-12-02 (every run ended
   in a log-less `startup_failure`; v1.30.2 was cut by hand). Runs queue with
-  `queue: max` (100 waiting runs; past that GitHub cancels new ones). **A CI-skip token anywhere in the squash
-  message stops the run from starting**, and GitHub copies branch commit
-  messages into it; recover with `gh workflow run auto-release.yml --ref master
+  `queue: max` (100 waiting runs; past that GitHub cancels new ones). **A CI-skip token in the
+  merge commit's message stops the run from starting.** The repository setting
+  makes a squash message the PR title alone (`PR_TITLE` / `BLANK`, since
+  2026-12-12), so merge with squash and keep such tokens out of PR titles;
+  recover with `gh workflow run auto-release.yml --ref master
   -f sha=<merge commit>` (refused if that PR already has a release). Open gap:
-  `techdebt/backend/3-1-skip-token-suppresses-auto-release.md`. The bump's
+  `techdebt/backend/4-2-skip-token-suppresses-auto-release.md`. The bump's
   title comes from the squash commit, but a `BREAKING CHANGE:` line is still
   read from the editable PR body
   (`techdebt/backend/4-2-breaking-change-read-from-live-pr-body.md`). It derives
