@@ -290,7 +290,8 @@ func serveLogin(w http.ResponseWriter, r *http.Request) bool {
 	}
 	_ = r.ParseForm()
 	c, err := r.Cookie("bb_test")
-	if err != nil || r.PostForm.Get(cookieTestField) != c.Value {
+	if err != nil || r.PostForm.Get(cookieTestField) != c.Value ||
+		r.PostForm.Get("login_username") == "" || r.PostForm.Get("login_password") == "" {
 		w.WriteHeader(http.StatusForbidden)
 		return true
 	}
@@ -385,6 +386,7 @@ func TestLogin_SendsTheCookieTestTheLoginPageIssued(t *testing.T) {
 	// credentialPosts counts login POSTs that carried the credentials. With the
 	// fake answering 403 to a mismatched pair, a successful Login after exactly
 	// one such POST proves that POST was the one accepted.
+	var posts atomic.Int32
 	var credentialPosts atomic.Int32
 	p := newTestPlugin(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/login.php") {
@@ -392,6 +394,7 @@ func TestLogin_SendsTheCookieTestTheLoginPageIssued(t *testing.T) {
 		}
 		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/login.php") {
 			_ = r.ParseForm()
+			posts.Add(1)
 			if r.PostForm.Get("login_username") == "someone" && r.PostForm.Get("login_password") == "secret" {
 				credentialPosts.Add(1)
 			}
@@ -406,6 +409,9 @@ func TestLogin_SendsTheCookieTestTheLoginPageIssued(t *testing.T) {
 	}
 	if n := gets.Load(); n != 1 {
 		t.Errorf("login page fetched %d times, want 1", n)
+	}
+	if n := posts.Load(); n != 1 {
+		t.Errorf("login posted %d times, want 1", n)
 	}
 	if n := credentialPosts.Load(); n != 1 {
 		t.Errorf("credentials posted %d times, want 1", n)
@@ -459,7 +465,7 @@ func TestHiddenInputValue(t *testing.T) {
 		{"data- attributes are not the real ones", `<input data-name="cookie_test" name="cookie_test" data-value="9" value="10">`, "10"},
 		{"entities are decoded", `<input name="cookie_test" value="&#52;&#50;">`, "42"},
 		{"inert template copy first", `<template><input name="cookie_test" value="9"></template><input name="cookie_test" value="42">`, "42"},
-		{"self-closed template does not hide the field", `<template/><input name="cookie_test" value="42">`, "42"},
+		{"template with a trailing slash still hides its input", `<template/><input name="cookie_test" value="9"></template><input name="cookie_test" value="42">`, "42"},
 		{"first duplicate value wins", `<input name="cookie_test" value="42" value="9">`, "42"},
 		{"first duplicate name wins", `<input name="redirect" name="cookie_test" value="9"><input name="cookie_test" value="42">`, "42"},
 		{"a longer name is not cookie_test", `<input name="cookie_test2" value="5">`, ""},

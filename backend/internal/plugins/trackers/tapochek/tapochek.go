@@ -336,8 +336,7 @@ func hiddenInputValue(page []byte, name string) string {
 	z := xhtml.NewTokenizer(bytes.NewReader(page))
 	templateDepth := 0
 	for {
-		tt := z.Next()
-		switch tt {
+		switch z.Next() {
 		case xhtml.ErrorToken:
 			return ""
 		case xhtml.EndTagToken:
@@ -347,10 +346,9 @@ func hiddenInputValue(page []byte, name string) string {
 		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
 			tag, hasAttr := z.TagName()
 			if string(tag) == "template" {
-				// A self-closed <template/> opens nothing to close.
-				if tt == xhtml.StartTagToken {
-					templateDepth++
-				}
+				// Counted for <template/> too: HTML ignores the slash on a
+				// non-void element, so it still opens a template.
+				templateDepth++
 				continue
 			}
 			if string(tag) != "input" || !hasAttr || templateDepth > 0 {
