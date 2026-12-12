@@ -44,19 +44,20 @@ func newE2EPlugin(t *testing.T, h http.HandlerFunc) *plugin {
 	}
 }
 
-// e2eHandler serves the shape the live site serves: a login that answers 302
-// with an empty body and a bb_data cookie, and a topic page carrying the
-// torrent block.
+// e2eHandler serves the shape the live site serves: a login page whose
+// cookie_test must come back with its bb_test cookie or the POST gets 403, a
+// login that answers 302 with an empty body and a bb_data cookie, and a topic
+// page carrying the torrent block.
 func e2eHandler(w http.ResponseWriter, r *http.Request) {
 	switch {
-	case strings.HasPrefix(r.URL.Path, "/login.php"):
-		// A successful login sets bb_data and redirects to the index with
-		// NO body — there is nothing to match on success, which is why the
-		// cookie is the authority.
-		http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: userCookie, Path: "/"})
-		http.Redirect(w, r, "https://"+defaultDomain+"/index.php", http.StatusFound)
+	case serveLogin(w, r):
 	case strings.HasPrefix(r.URL.Path, "/index.php"):
-		http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: userCookie, Path: "/"})
+		// Only a caller that already holds the session from a successful
+		// login POST gets it refreshed. Issuing it to anyone would let
+		// Verify hand out the session a broken login never established.
+		if c, err := r.Cookie(sessionCookie); err == nil && c.Value == userCookie {
+			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: userCookie, Path: "/"})
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`<html><body>ok</body></html>`))
 	case strings.HasPrefix(r.URL.Path, "/viewtopic.php"):

@@ -243,3 +243,67 @@ var fixtureSeedmedTorrentBlock = strings.ReplaceAll(fixtureTorrentBlock, "genmed
 // Tapochek check would have failed at once.
 var fixtureNbspNameBlock = strings.Replace(fixtureTorrentBlock,
 	`[tapochek.net].torrent</th>`, `[tapochek.net].torrent&nbsp;</th>`, 1)
+
+// fixtureLoginCookieTest stands in for the number the live login page puts
+// in both its bb_test cookie and its hidden cookie_test field (issue #272).
+// The live value is a fresh random number per visit; this one is invented.
+const fixtureLoginCookieTest = "1111111111111111111"
+
+// fixtureLoginPageHTML is login.php as the live site served it to a guest on
+// 2026-12-11, trimmed to its two login forms. The markup is verbatim apart
+// from the cookie_test value. Note what it carries: TWO forms post to
+// login.php (the header's guest form has no cookie_test at all), and HTML
+// comments sit right beside the field.
+const fixtureLoginPageHTML = `<html><head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+<title>Вход</title></head><body>
+         <form action="./login.php" method="post" id="guest-login-form">
+            <input type="hidden" name="form_token" value="" />
+            Имя: <input type="text" name="login_username" size="12" tabindex="1" accesskey="l" />
+            Пароль: <input type="password" name="login_password" size="12" tabindex="2" />
+            <label title="Автоматически входить при каждом посещении"><input type="checkbox" name="autologin" value="1" tabindex="3" /> Запомнить</label>&nbsp;
+            <input type="submit" name="login" value="Вход" tabindex="4" />
+         </form>
+<!------------------------>
+			<h1 class="pagetitle" align="center">Вход</h1>
+
+			<form action="./login.php" method="post">
+
+			<input type="hidden" name="redirect" value="index.php" />
+			<input type="hidden" name="cookie_test" value="` + fixtureLoginCookieTest + `" />
+			<!-- CSRF токен для подтверждения админ/мод сессии -->
+
+			<table class="forumline">
+			<tr>
+				<th>Введите ваше имя и пароль для входа в систему</th>
+			</tr>
+			<tr >
+				<td class="row1">
+				<div class="mrg_16">
+				<table class="borderless bCenter">
+				<tr>
+					<td width="35%" align="right">Имя:</td>
+					<td><input type="text" class="post" name="login_username" size="25" maxlength="40" value=""  /></td>
+				</tr>
+				<tr>
+					<td align="right">Пароль:</td>
+					<td><input type="password" class="post" name="login_password" size="25" maxlength="32" /></td>
+				</tr>
+				<tr>
+					<td colspan="2" class="tCenter nowrap">Автоматически входить при каждом посещении: <input type="checkbox" name="autologin" checked="checked" /></td>
+				</tr>
+				<tr>
+					<td colspan="2" class="warnColor1 tCenter" style="">Куки должны быть включены!</td>
+				</tr>
+				<tr>
+					<td colspan="2" class="tCenter pad_6"><input type="submit" name="login" class="bold long" value="Вход" /></td>
+				</tr>
+				</table>
+				</div>
+				</td>
+			</tr>
+			</table>
+
+			</form>
+<!------------------------>
+</body></html>`

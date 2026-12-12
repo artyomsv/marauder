@@ -11,7 +11,10 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -259,13 +262,51 @@ func TestResolveMetadata_ReturnsTitleAndCover(t *testing.T) {
 
 // --- login and session --------------------------------------------------
 
+// loginChallenges hands out a fresh cookie_test number per login-page visit,
+// as the live site does, and remembers which ones it issued. A fixed number
+// would let a Login that posts a hardcoded value pass.
+var loginChallenges struct {
+	next   atomic.Uint64
+	issued sync.Map
+}
+
+// serveLogin answers /login.php the way the live site does since issue #272,
+// and reports whether r was a login request. A GET sets a fresh bb_test
+// cookie and serves the recorded login page carrying the same number. A POST
+// whose bb_test cookie and cookie_test field are not both one issued number
+// gets 403 before the password is looked at; any other POST signs in with
+// the live shape, a 302 with an EMPTY body (a body-matching check would see
+// nothing there and report success for a wrong password too).
+func serveLogin(w http.ResponseWriter, r *http.Request) bool {
+	if !strings.HasPrefix(r.URL.Path, "/login.php") {
+		return false
+	}
+	if r.Method == http.MethodGet {
+		issued := strconv.FormatUint(2000000000000000000+loginChallenges.next.Add(1), 10)
+		loginChallenges.issued.Store(issued, true)
+		http.SetCookie(w, &http.Cookie{Name: "bb_test", Value: issued, Path: "/"})
+		_, _ = w.Write([]byte(strings.Replace(fixtureLoginPageHTML, fixtureLoginCookieTest, issued, 1)))
+		return true
+	}
+	_ = r.ParseForm()
+	c, err := r.Cookie("bb_test")
+	if err != nil || r.PostForm.Get(cookieTestField) != c.Value ||
+		r.PostForm.Get("login_username") == "" || r.PostForm.Get("login_password") == "" {
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}
+	if _, ok := loginChallenges.issued.Load(c.Value); !ok {
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: userCookie, Path: "/"})
+	http.Redirect(w, r, "https://"+defaultDomain+"/index.php", http.StatusFound)
+	return true
+}
+
 func TestLogin_SuccessIsTheCookieNotThePage(t *testing.T) {
 	p := newTestPlugin(t, func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/login.php") {
-			// The live shape: 302 with an EMPTY body. A body-matching check
-			// would see nothing here and report success for a wrong password.
-			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: userCookie, Path: "/"})
-			http.Redirect(w, r, "https://"+defaultDomain+"/index.php", http.StatusFound)
+		if serveLogin(w, r) {
 			return
 		}
 		_, _ = w.Write([]byte(`<html><body>ok</body></html>`))
@@ -313,11 +354,11 @@ func TestLogin_NoSessionAndNoMessageStillFails(t *testing.T) {
 func TestLogin_DoesNotRequestAutologin(t *testing.T) {
 	var posted string
 	p := newTestPlugin(t, func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/login.php") {
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/login.php") {
 			_ = r.ParseForm()
 			posted = r.Form.Encode()
-			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: userCookie, Path: "/"})
-			http.Redirect(w, r, "https://"+defaultDomain+"/index.php", http.StatusFound)
+		}
+		if serveLogin(w, r) {
 			return
 		}
 		_, _ = w.Write([]byte(`ok`))
@@ -332,6 +373,132 @@ func TestLogin_DoesNotRequestAutologin(t *testing.T) {
 		if !strings.Contains(posted, want) {
 			t.Errorf("login form %q missing %q", posted, want)
 		}
+	}
+}
+
+// TestLogin_SendsTheCookieTestTheLoginPageIssued is issue #272. The site now
+// sets a bb_test cookie on the login page and repeats its number in the
+// form's hidden cookie_test field; a POST missing either, or with numbers
+// that differ, gets 403 before the password is looked at. This fake refuses
+// exactly that way, so a Login that posts cold fails here as it did live.
+func TestLogin_SendsTheCookieTestTheLoginPageIssued(t *testing.T) {
+	var gets atomic.Int32
+	// credentialPosts counts login POSTs that carried the credentials. With the
+	// fake answering 403 to a mismatched pair, a successful Login after exactly
+	// one such POST proves that POST was the one accepted.
+	var posts atomic.Int32
+	var credentialPosts atomic.Int32
+	p := newTestPlugin(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/login.php") {
+			gets.Add(1)
+		}
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/login.php") {
+			_ = r.ParseForm()
+			posts.Add(1)
+			if r.PostForm.Get("login_username") == "someone" && r.PostForm.Get("login_password") == "secret" {
+				credentialPosts.Add(1)
+			}
+		}
+		if serveLogin(w, r) {
+			return
+		}
+		_, _ = w.Write([]byte(`ok`))
+	})
+	if err := p.Login(context.Background(), testCreds()); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if n := gets.Load(); n != 1 {
+		t.Errorf("login page fetched %d times, want 1", n)
+	}
+	if n := posts.Load(); n != 1 {
+		t.Errorf("login posted %d times, want 1", n)
+	}
+	if n := credentialPosts.Load(); n != 1 {
+		t.Errorf("credentials posted %d times, want 1", n)
+	}
+}
+
+// TestLogin_RefusesASessionFromTheLoginPage. The jar is fresh and no
+// password has gone out, so a signed-in bb_data after the login page came
+// from that page. The final check could not tell it from one the POST
+// established, and a rejected password would read as success.
+func TestLogin_RefusesASessionFromTheLoginPage(t *testing.T) {
+	var posts atomic.Int32
+	p := newTestPlugin(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts.Add(1)
+			_, _ = w.Write([]byte(wrongPasswordHTML))
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: userCookie, Path: "/"})
+		_, _ = w.Write([]byte(fixtureLoginPageHTML))
+	})
+	creds := testCreds()
+	err := p.Login(context.Background(), creds)
+	if err == nil {
+		t.Fatal("Login reported success from a session the login page set")
+	}
+	if !strings.Contains(err.Error(), "before the password") {
+		t.Errorf("err = %v, want it to name the early session", err)
+	}
+	if n := posts.Load(); n != 0 {
+		t.Errorf("credentials were posted %d times", n)
+	}
+}
+
+// TestHiddenInputValue pins the cookie_test extraction against the recorded
+// login page and against markup a regex gets wrong: a commented-out or
+// scripted copy of the field, a `value=` inside another attribute, and names
+// that only contain the real one.
+func TestHiddenInputValue(t *testing.T) {
+	for _, tc := range []struct {
+		name, page, want string
+	}{
+		{"recorded login page", fixtureLoginPageHTML, fixtureLoginCookieTest},
+		{"value first", `<input value="456" type="hidden" name="cookie_test">`, "456"},
+		{"single quotes, upper case", `<INPUT type='hidden' NAME='cookie_test' VALUE='789'>`, "789"},
+		{"spaces around =", `<input name = "cookie_test" value = "123">`, "123"},
+		{"unquoted", `<input type=hidden name=cookie_test value=77>`, "77"},
+		{"commented-out copy first", `<!-- <input name="cookie_test" value="9"> --><input name="cookie_test" value="42">`, "42"},
+		{"scripted copy first", `<script>var f = '<input name="cookie_test" value="9">';</script><input name="cookie_test" value="42">`, "42"},
+		{"value= inside another attribute", `<input type="hidden" name="cookie_test" data-help="Example value=9" value="42">`, "42"},
+		{"data- attributes are not the real ones", `<input data-name="cookie_test" name="cookie_test" data-value="9" value="10">`, "10"},
+		{"entities are decoded", `<input name="cookie_test" value="&#52;&#50;">`, "42"},
+		{"inert template copy first", `<template><input name="cookie_test" value="9"></template><input name="cookie_test" value="42">`, "42"},
+		{"template with a trailing slash still hides its input", `<template/><input name="cookie_test" value="9"></template><input name="cookie_test" value="42">`, "42"},
+		{"first duplicate value wins", `<input name="cookie_test" value="42" value="9">`, "42"},
+		{"first duplicate name wins", `<input name="redirect" name="cookie_test" value="9"><input name="cookie_test" value="42">`, "42"},
+		{"a longer name is not cookie_test", `<input name="cookie_test2" value="5">`, ""},
+		{"absent", `<input name="redirect" value="index.php">`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := hiddenInputValue([]byte(tc.page), cookieTestField); got != tc.want {
+				t.Errorf("cookie_test = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestLogin_LoginPageFailureIsNamed: when the login page itself cannot be
+// read, the POST is not sent (it would only draw the 403) and the error names
+// the page, not the credentials.
+func TestLogin_LoginPageFailureIsNamed(t *testing.T) {
+	var posts atomic.Int32
+	p := newTestPlugin(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts.Add(1)
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	err := p.Login(context.Background(), testCreds())
+	if err == nil {
+		t.Fatal("Login succeeded although the login page failed")
+	}
+	if !strings.Contains(err.Error(), "login page") {
+		t.Errorf("err = %v, want it to name the login page", err)
+	}
+	if n := posts.Load(); n != 0 {
+		t.Errorf("credentials were posted %d times after the login page failed", n)
 	}
 }
 
@@ -987,7 +1154,10 @@ func TestCheck_NamesTheDownloadGateRatherThanBlamingTheParser(t *testing.T) {
 <div class="post_body"></div><!--/post_body-->
 ` + fixtureGatedTorrentBlock + `
 </body></html>`
-	p := newTestPlugin(t, func(w http.ResponseWriter, _ *http.Request) {
+	p := newTestPlugin(t, func(w http.ResponseWriter, r *http.Request) {
+		if serveLogin(w, r) {
+			return
+		}
 		http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: userCookie, Path: "/"})
 		_, _ = w.Write([]byte(page))
 	})
@@ -1163,7 +1333,10 @@ func TestExportRegions_ReturnsWhatTheParserReads(t *testing.T) {
 	if eerr != nil {
 		t.Fatalf("encode fixture: %v", eerr)
 	}
-	p := newTestPlugin(t, func(w http.ResponseWriter, _ *http.Request) {
+	p := newTestPlugin(t, func(w http.ResponseWriter, r *http.Request) {
+		if serveLogin(w, r) {
+			return
+		}
 		http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: userCookie, Path: "/"})
 		_, _ = w.Write(body)
 	})
