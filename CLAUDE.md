@@ -733,12 +733,26 @@ an escape hatch). The flow:
   `contents: write`) is required — a tag pushed with the default `GITHUB_TOKEN`
   will **not** trigger `release.yml` (GitHub's recursion guard). Without it the
   tag is still created but `release.yml` must be dispatched manually.
-- `.github/workflows/auto-release.yml` runs on **PR merge to master**. It derives
+- `.github/workflows/auto-release.yml` runs on **push to master** and acts only
+  when the pushed commit is the merge commit of a PR (looked up via
+  `GET /commits/{sha}/pulls`); every other push, including its own release
+  commit, finds no PR and does nothing. It used `pull_request_target`, which
+  GitHub blocks on public repos by default since 2026-12-02 (every run ended
+  in a log-less `startup_failure`; v1.30.2 was cut by hand). Runs queue with
+  `queue: max` (100 waiting runs; past that GitHub cancels new ones). **A CI-skip token anywhere in the squash
+  message stops the run from starting**, and GitHub copies branch commit
+  messages into it; recover with `gh workflow run auto-release.yml --ref master
+  -f sha=<merge commit>` (refused if that PR already has a release). Open gap:
+  `techdebt/backend/3-1-skip-token-suppresses-auto-release.md`. The bump's
+  title comes from the squash commit, but a `BREAKING CHANGE:` line is still
+  read from the editable PR body
+  (`techdebt/backend/4-2-breaking-change-read-from-live-pr-body.md`). It derives
   the next semver from the merged PR's Conventional Commit **title** (squash
   subject): `feat!`/`BREAKING CHANGE`→major, `feat`→minor, `fix`/`perf`→patch,
   everything else (`chore`/`docs`/`ci`/`test`/`refactor`/`build`, incl.
   dependabot)→**no release**. It then rolls `CHANGELOG.md` (`[Unreleased]` →
-  `[X.Y.Z]`, fresh empty `[Unreleased]`), commits `[skip ci]`, and pushes an
+  `[X.Y.Z]`, fresh empty `[Unreleased]`), commits (deliberately **without**
+  `[skip ci]`, which would also suppress the tag-triggered `release.yml`), and pushes an
   **annotated tag** whose message carries the PR title+body plus
   `Issues:`/`PR:` trailers.
 - `release.yml` (unchanged trigger: `v*` tag push) builds/signs/SBOMs the

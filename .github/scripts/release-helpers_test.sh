@@ -104,6 +104,58 @@ ROLLED_FB="$(printf '%s\n' "$EMPTY_CL" | roll_changelog '1.0.3' '2026-06-21' 'Fi
 check "fallback bullet injected" "1" "$(printf '%s' "$ROLLED_FB" | grep -c '^- fix(x): the real PR title$')"
 check "fallback heading injected" "1" "$(printf '%s' "$ROLLED_FB" | grep -c '^### Fixed$')"
 
+# ---------------------------------------------------------------- merged-pr
+pulls() { # merge_commit_sha merged_at base
+  printf '[{"number":12,"merged_at":%s,"merge_commit_sha":"%s","base":{"ref":"%s"}}]' "$2" "$1" "$3"
+}
+AT='"1970-01-01T00:00:00Z"'
+check "squash merge found"          "12" "$(pulls aaa "$AT" master | merged_pr aaa)"
+check "unrelated push: no PR"       ""   "$(printf '[]' | merged_pr aaa)"
+check "commit inside a PR: no PR"   ""   "$(pulls bbb "$AT" master | merged_pr aaa)"
+check "unmerged PR ignored"         ""   "$(pulls aaa null master | merged_pr aaa)"
+check "other base branch ignored"   ""   "$(pulls aaa "$AT" develop | merged_pr aaa)"
+
+# --------------------------------------------------------------- claimed-pr
+check "squash subject names PR"     "12" "$(claimed_pr 'fix: a thing (#12)
+
+body (#99)')"
+check "merge commit names PR"       "12" "$(claimed_pr 'Merge pull request #12 from a/b')"
+check "revert names its own PR"     "13" "$(claimed_pr 'Revert "fix: a thing (#12)" (#13)')"
+check "release commit names none"   ""   "$(claimed_pr 'chore(release): cut v1.2.3')"
+check "number in body is ignored"   ""   "$(claimed_pr 'chore: direct push
+
+see (#12)')"
+
+# ------------------------------------------------------------ release-title
+check "squash subject beats edit"   "fix: a thing" "$(release_title 'fix: a thing (#12)
+
+body' 12 'chore: retitled')"
+check "merge commit uses PR title"  "feat: b" "$(release_title 'Merge pull request #12 from a/b' 12 'feat: b')"
+check "other PR's suffix not used"  "feat: b" "$(release_title 'fix: a thing (#11)' 12 'feat: b')"
+
+# -------------------------------------------------------------- has-release
+# Real tags in a throwaway repository: what git returns for each tag type is
+# the point of the check.
+TAGREPO="$(mktemp -d)"
+trap 'rm -rf "$TAGREPO"' EXIT
+tgit() {
+  git -C "$TAGREPO" -c user.name=TEST -c user.email=test@example.invalid \
+    -c commit.gpgsign=false -c tag.gpgsign=false "$@"
+}
+released() { (cd "$TAGREPO" && has_release "$1"); }
+tgit init -q
+check "no tags yet"                 "no"  "$(released 12)"
+tgit commit -q --allow-empty -m $'chore: related work\n\nPR: #50'
+tgit tag v0.0.1
+printf 'fix: x\n\nbody\n\nIssues: \nPR: #12\n' | tgit tag -a v0.0.2 -F -
+printf 'fix: y\n\nPR: #60\n\036\nPR: #61\n\nIssues: \nPR: #300\n' | tgit tag -a v0.0.3 -F -
+check "released PR detected"        "yes" "$(released 12)"
+check "later tag detected too"      "yes" "$(released 300)"
+check "PR number is not a prefix"   "no"  "$(released 1)"
+check "PR line in a body"           "no"  "$(released 61)"
+check "PR line before control char" "no"  "$(released 60)"
+check "lightweight tag ignored"     "no"  "$(released 50)"
+
 # ------------------------------------------------------------------- tally
 echo "-----------------------------------------"
 echo "release-helpers: $pass passed, $fail failed"

@@ -10,13 +10,80 @@
 #   bump-level   "<pr-title>" "<pr-body>"   -> major|minor|patch|none
 #   next-version <latest-tag>  <level>      -> X.Y.Z
 #   issue-refs   "<pr-body>"   "<branch>"   -> newline-separated issue numbers
+#   merged-pr    <sha>                      -> PR merged by <sha>, or nothing (stdin: API JSON)
+#   claimed-pr   "<commit-message>"         -> PR number the commit subject names, or nothing
+#   release-title "<commit-message>" <n> "<pr-title>" -> title that decides the bump
+#   has-release  <n>                        -> yes|no (reads the repository's v* tags)
 #   unreleased-body                         -> CHANGELOG [Unreleased] body (stdin)
 #   roll-changelog <ver> <date> [h] [bul]   -> rolled CHANGELOG (stdin -> stdout)
 #
 # All output goes to stdout; the script is side-effect free (roll-changelog and
-# unreleased-body read CHANGELOG from stdin and never touch the filesystem).
+# unreleased-body read CHANGELOG from stdin and never touch the filesystem;
+# has-release only reads tags).
 
 set -euo pipefail
+
+# ----------------------------------------------------------------- merged-pr
+#
+# Reads the GET /commits/{sha}/pulls response on stdin and prints the number of
+# the PR whose merge commit IS <sha>. A push that merely contains a PR's
+# commits, or belongs to no PR, prints nothing.
+merged_pr() {
+  jq -r --arg sha "$1" '
+    [.[] | select(.merged_at != null and .merge_commit_sha == $sha
+                  and .base.ref == "master") | .number] | first // empty'
+}
+
+# ---------------------------------------------------------------- claimed-pr
+#
+# The PR number GitHub writes into a merge's subject: "title (#12)" for a
+# squash, "Merge pull request #12 from ..." for a merge commit. Lets the
+# caller tell "not a merge" from "a merge the API does not report yet".
+claimed_pr() {
+  local subject="${1%%$'\n'*}"
+  subject="${subject%$'\r'}"
+  if [[ "$subject" =~ \(#([0-9]+)\)$ ]]; then
+    echo "${BASH_REMATCH[1]}"
+  elif [[ "$subject" =~ ^Merge\ pull\ request\ #([0-9]+)\  ]]; then
+    echo "${BASH_REMATCH[1]}"
+  fi
+}
+
+# ------------------------------------------------------------- release-title
+#
+# The squash subject without its "(#N)" suffix: it cannot change after the
+# merge, while the PR title can. Falls back to the PR title when the subject
+# is not this PR's squash subject (merge commit, rebase).
+release_title() {
+  local subject="${1%%$'\n'*}" number="$2" pr_title="$3"
+  subject="${subject%$'\r'}"
+  local suffix=" (#${number})"
+  if [[ "$subject" == *"$suffix" ]]; then
+    echo "${subject%"$suffix"}"
+  else
+    echo "$pr_title"
+  fi
+}
+
+# --------------------------------------------------------------- has-release
+#
+# Reports whether a release tag in the current repository was cut for this PR,
+# so running the same merge twice cannot release twice.
+#   - Only ANNOTATED tags count. For a lightweight tag git would hand back the
+#     target commit's message, which is no record of a release.
+#   - Each tag is read on its own, and only the LAST non-empty line of its
+#     message counts: that is the "PR: #N" trailer the workflow writes. The
+#     lines above it are copied from a PR description and can hold any text.
+has_release() {
+  local want="PR: #$1" type ref last
+  while read -r type ref; do
+    [[ "$type" == "tag" ]] || continue
+    last="$(git for-each-ref --format='%(contents)' "$ref" \
+      | awk 'NF { line = $0 } END { print line }')"
+    if [[ "$last" == "$want" ]]; then echo "yes"; return; fi
+  done < <(git for-each-ref --format='%(objecttype) %(refname)' 'refs/tags/v*')
+  echo "no"
+}
 
 # ---------------------------------------------------------------- bump-level
 #
@@ -158,10 +225,14 @@ main() {
     bump-level)     bump_level     "${1:-}" "${2:-}" ;;
     next-version)   next_version   "${1:-}" "${2:-}" ;;
     issue-refs)     issue_refs     "${1:-}" "${2:-}" ;;
+    merged-pr)      merged_pr      "${1:-}" ;;
+    claimed-pr)     claimed_pr     "${1:-}" ;;
+    release-title)  release_title  "${1:-}" "${2:-}" "${3:-}" ;;
+    has-release)    has_release    "${1:-}" ;;
     unreleased-body) unreleased_body ;;
     roll-changelog) roll_changelog "${1:-}" "${2:-}" "${3:-}" "${4:-}" ;;
     *)
-      echo "usage: $0 {bump-level|next-version|issue-refs|unreleased-body|roll-changelog} ..." >&2
+      echo "usage: $0 {bump-level|next-version|issue-refs|merged-pr|claimed-pr|release-title|has-release|unreleased-body|roll-changelog} ..." >&2
       return 2
       ;;
   esac
