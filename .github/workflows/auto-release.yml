@@ -121,7 +121,15 @@ jobs:
             # it knows its own merge commit even while the link above lags.
             CLAIMED="$(bash "$H" claimed-pr "$MESSAGE")"
             if [ -n "$CLAIMED" ]; then
-              NUMBER="$(gh api "repos/$REPO/pulls/$CLAIMED" | jq -s . | bash "$H" merged-pr "$SHA")"
+              if PULL="$(gh api "repos/$REPO/pulls/$CLAIMED" 2>"$RUNNER_TEMP/pull.err")"; then
+                NUMBER="$(printf '%s' "$PULL" | jq -s . | bash "$H" merged-pr "$SHA")"
+              elif grep -q 'HTTP 404' "$RUNNER_TEMP/pull.err"; then
+                echo "Number $CLAIMED is not a pull request (an issue, for example)."
+              else
+                cat "$RUNNER_TEMP/pull.err" >&2
+                echo "::error::Could not read pull request $CLAIMED. Re-run this job."
+                exit 1
+              fi
             fi
           fi
           if [ -z "$NUMBER" ]; then
@@ -134,7 +142,7 @@ jobs:
           git fetch --quiet --tags origin master
           git reset --quiet --hard origin/master
 
-          if [ "$(git tag -l 'v*' --format='%(contents)%1e' | bash "$H" has-release "$NUMBER")" = "yes" ]; then
+          if [ "$(bash "$H" has-release "$NUMBER")" = "yes" ]; then
             echo "Pull request $NUMBER already has a release — skipping."
             exit 0
           fi

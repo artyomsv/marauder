@@ -134,10 +134,27 @@ check "merge commit uses PR title"  "feat: b" "$(release_title 'Merge pull reque
 check "other PR's suffix not used"  "feat: b" "$(release_title 'fix: a thing (#11)' 12 'feat: b')"
 
 # -------------------------------------------------------------- has-release
-check "released PR detected"        "yes" "$(printf 'fix: x\n\nPR: #12\n\036\nfix: y\n\nPR: #13\n\036\n' | has_release 12)"
-check "PR number is not a prefix"   "no"  "$(printf 'PR: #123\n\036\n' | has_release 12)"
-check "PR line in another PR's body" "no" "$(printf 'fix: x\n\nPR: #12\n\nIssues: \nPR: #300\n\036\n' | has_release 12)"
-check "no tags yet"                 "no"  "$(printf '' | has_release 12)"
+# Real tags in a throwaway repository: what git returns for each tag type is
+# the point of the check.
+TAGREPO="$(mktemp -d)"
+trap 'rm -rf "$TAGREPO"' EXIT
+tgit() {
+  git -C "$TAGREPO" -c user.name=TEST -c user.email=test@example.invalid \
+    -c commit.gpgsign=false -c tag.gpgsign=false "$@"
+}
+released() { (cd "$TAGREPO" && has_release "$1"); }
+tgit init -q
+check "no tags yet"                 "no"  "$(released 12)"
+tgit commit -q --allow-empty -m $'chore: related work\n\nPR: #50'
+tgit tag v0.0.1
+printf 'fix: x\n\nbody\n\nIssues: \nPR: #12\n' | tgit tag -a v0.0.2 -F -
+printf 'fix: y\n\nPR: #60\n\036\nPR: #61\n\nIssues: \nPR: #300\n' | tgit tag -a v0.0.3 -F -
+check "released PR detected"        "yes" "$(released 12)"
+check "later tag detected too"      "yes" "$(released 300)"
+check "PR number is not a prefix"   "no"  "$(released 1)"
+check "PR line in a body"           "no"  "$(released 61)"
+check "PR line before control char" "no"  "$(released 60)"
+check "lightweight tag ignored"     "no"  "$(released 50)"
 
 # ------------------------------------------------------------------- tally
 echo "-----------------------------------------"

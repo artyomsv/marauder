@@ -13,12 +13,13 @@
 #   merged-pr    <sha>                      -> PR merged by <sha>, or nothing (stdin: API JSON)
 #   claimed-pr   "<commit-message>"         -> PR number the commit subject names, or nothing
 #   release-title "<commit-message>" <n> "<pr-title>" -> title that decides the bump
-#   has-release  <n>                        -> yes|no (stdin: tag messages, each ended by \036)
+#   has-release  <n>                        -> yes|no (reads the repository's v* tags)
 #   unreleased-body                         -> CHANGELOG [Unreleased] body (stdin)
 #   roll-changelog <ver> <date> [h] [bul]   -> rolled CHANGELOG (stdin -> stdout)
 #
 # All output goes to stdout; the script is side-effect free (roll-changelog and
-# unreleased-body read CHANGELOG from stdin and never touch the filesystem).
+# unreleased-body read CHANGELOG from stdin and never touch the filesystem;
+# has-release only reads tags).
 
 set -euo pipefail
 
@@ -66,20 +67,22 @@ release_title() {
 
 # --------------------------------------------------------------- has-release
 #
-# Reads release tag messages on stdin, each ended by the byte \036
-# (`git tag --format='%(contents)%1e'`), and reports whether one was cut for
-# this PR, so running the same merge twice cannot release twice. Only the LAST
-# non-empty line of a message counts: that is the "PR: #N" trailer the workflow
-# writes, while the lines above it are copied from a PR description and can
-# hold any text.
+# Reports whether a release tag in the current repository was cut for this PR,
+# so running the same merge twice cannot release twice.
+#   - Only ANNOTATED tags count. For a lightweight tag git would hand back the
+#     target commit's message, which is no record of a release.
+#   - Each tag is read on its own, and only the LAST non-empty line of its
+#     message counts: that is the "PR: #N" trailer the workflow writes. The
+#     lines above it are copied from a PR description and can hold any text.
 has_release() {
-  awk -v want="PR: #$1" 'BEGIN { RS = "\036"; found = "no" }
-    {
-      n = split($0, lines, "\n")
-      while (n > 0 && lines[n] ~ /^[[:space:]]*$/) n--
-      if (n > 0 && lines[n] == want) found = "yes"
-    }
-    END { print found }'
+  local want="PR: #$1" type ref last
+  while read -r type ref; do
+    [[ "$type" == "tag" ]] || continue
+    last="$(git for-each-ref --format='%(contents)' "$ref" \
+      | awk 'NF { line = $0 } END { print line }')"
+    if [[ "$last" == "$want" ]]; then echo "yes"; return; fi
+  done < <(git for-each-ref --format='%(objecttype) %(refname)' 'refs/tags/v*')
+  echo "no"
 }
 
 # ---------------------------------------------------------------- bump-level
