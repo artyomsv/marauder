@@ -12,7 +12,7 @@
 
 `bump-level` takes the title from the squash commit, which cannot change after
 the merge. It takes a `BREAKING CHANGE:` line from the live pull request body,
-because the squash message holds the branch's commit messages and not the body.
+because the squash message is the pull request title alone and holds no body.
 
 ## Risks
 
@@ -24,5 +24,5 @@ apart, can add or remove a major bump. A `!` in the title is not affected.
 1. Accept only the `!` title form as the breaking signal, and fail the pull
    request check when the body has the marker and the title has no `!`.
 2. Or set the squash message to the pull request body and read the marker from
-   the commit. This conflicts with the blank body suggested in
-   `3-1-skip-token-suppresses-auto-release.md`.
+   the commit. This conflicts with the blank body that keeps CI-skip tokens out,
+   see `4-2-skip-token-suppresses-auto-release.md`.
