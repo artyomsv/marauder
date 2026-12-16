@@ -33,7 +33,7 @@ export function SonarrTitlePreview({ topicId, instanceId, tvdbId }: SonarrTitleP
     return <p className="text-xs text-destructive">{t("topics.sonarrPreview.failed")}</p>;
   }
   const rows: [string, string][] = [
-    ["tracker", data.tracker_title],
+    ["topic", data.topic_title],
     ["title", data.title || t("topics.sonarrPreview.unchanged")],
     ["series", seriesLabel(data.series)],
     ["episodes", data.numbering || t("topics.sonarrPreview.unclear")],
@@ -56,6 +56,7 @@ export function SonarrTitlePreview({ topicId, instanceId, tvdbId }: SonarrTitleP
           </div>
         ))}
       </dl>
+      <p className="text-muted-foreground">{t("topics.sonarrPreview.basis")}</p>
       {notes.map((note) => (
         <p key={note} className="text-warning">
           {note}

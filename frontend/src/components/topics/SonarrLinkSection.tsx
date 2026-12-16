@@ -5,6 +5,7 @@ import { useT } from "@/i18n";
 import { api, type SonarrLink, type Topic } from "@/lib/api";
 import { QK } from "@/lib/queryKeys";
 import { Button } from "@/components/ui/button";
+import { SonarrLoadFailed } from "./SonarrLoadFailed";
 import { SonarrSeriesPicker, seriesLabel, type SonarrChoice } from "./SonarrSeriesPicker";
 import { SonarrTitlePreview } from "./SonarrTitlePreview";
 import { SonarrTitleToggle } from "./SonarrTitleToggle";
@@ -22,7 +23,7 @@ interface SonarrLinkSectionProps {
 export function SonarrLinkSection({ topic, clientId }: SonarrLinkSectionProps) {
   const t = useT();
   const queryClient = useQueryClient();
-  const libraries = useSonarrLibraries();
+  const { libraries, failed, retry } = useSonarrLibraries();
   // What the server has; the topic is a snapshot from when the card opened.
   const [link, setLink] = useState<SonarrLink | null>(topic.SonarrLink ?? null);
   const [choosing, setChoosing] = useState(false);
@@ -45,7 +46,7 @@ export function SonarrLinkSection({ topic, clientId }: SonarrLinkSectionProps) {
     },
   });
 
-  if (!link && libraries.length === 0) return null;
+  if (!link && !failed && libraries.length === 0) return null;
 
   const saveChoice = ({ instanceId, series }: SonarrChoice) =>
     save.mutate({
@@ -66,7 +67,12 @@ export function SonarrLinkSection({ topic, clientId }: SonarrLinkSectionProps) {
   return (
     <section className="space-y-3 rounded-md border border-border/60 p-3" aria-label="Sonarr">
       {choosing ? (
-        <SonarrSeriesPicker libraries={libraries} value={choice} onChange={setChoice} />
+        <SonarrSeriesPicker
+          libraries={libraries}
+          value={choice}
+          onChange={setChoice}
+          emptyLabel={t("topics.sonarrSeries.choose")}
+        />
       ) : (
         <p className="text-sm">
           <span className="font-medium">{t("topics.sonarrSeries.label")}: </span>
@@ -112,6 +118,7 @@ export function SonarrLinkSection({ topic, clientId }: SonarrLinkSectionProps) {
           </>
         )}
       </div>
+      {failed && libraries.length === 0 && <SonarrLoadFailed onRetry={retry} />}
       {save.isError && (
         <p role="alert" className="text-xs text-destructive">
           {t("topics.sonarrSeries.failed")}
@@ -124,8 +131,18 @@ export function SonarrLinkSection({ topic, clientId }: SonarrLinkSectionProps) {
           topicId={topic.ID}
           clientId={clientId}
           link={link}
-          onSaved={(on) => setLink({ ...link, NormalizeTitle: on })}
+          // The link may have changed while this was being saved.
+          onSaved={(on) =>
+            setLink((now) =>
+              now?.InstanceID === link.InstanceID && now.Series.TVDBID === link.Series.TVDBID
+                ? { ...now, NormalizeTitle: on }
+                : now,
+            )
+          }
         />
+      )}
+      {(link || choosing) && (
+        <p className="text-xs text-muted-foreground">{t("topics.sonarrSeries.categoryHint")}</p>
       )}
       {shown && (
         <SonarrTitlePreview

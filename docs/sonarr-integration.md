@@ -81,9 +81,11 @@ It is off by default:
   the Sonarr instance. It applies to topics this instance creates from then on
   and never changes a topic that already exists.
 - **An existing topic:** turn it on in the topic's edit card. The topic needs a
-  linked series. The card shows a **preview**: the tracker title, the name
+  linked series. The card shows a **preview**: the topic title, the name
   Sonarr would see, the series, the episodes, the numbering mode and what is not
-  clear. It is built from the last download, so the next one can differ.
+  clear. It is built from the topic's title and the files of the last download.
+  A download also uses the tracker's current title and the torrent's own name, so
+  the real name can differ.
 
 Marauder then names each torrent when it adds it, for example:
 

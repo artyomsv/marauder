@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -28,7 +28,7 @@ const LINK: SonarrLink = {
   NormalizeTitle: true,
 };
 const PROPOSAL = {
-  tracker_title: "TEST tracker title",
+  topic_title: "TEST topic title",
   series: SHOW,
   title: "TEST Show S01E01-E03",
   result: "set",
@@ -37,7 +37,7 @@ const PROPOSAL = {
   files_known: true,
 };
 
-let instances: unknown[];
+let instances: unknown[] | null;
 let proposal: unknown;
 
 function show(link: SonarrLink | null) {
@@ -58,7 +58,7 @@ beforeEach(() => {
     { instance_id: "i-2", instance_name: "TEST down", unreachable: true, series: [] },
   ];
   mockApi.get.mockImplementation((path: string) => {
-    if (path === "/sonarr/series") return Promise.resolve({ instances });
+    if (path === "/sonarr/series") return instances ? Promise.resolve({ instances }) : Promise.reject(new Error("down"));
     if (path.includes("/sonarr/preview"))
       return proposal ? Promise.resolve(proposal) : Promise.reject(new Error("down"));
     return Promise.resolve({ clients: [] });
@@ -145,5 +145,32 @@ describe("SonarrLinkSection", () => {
     proposal = null;
     show(LINK);
     expect(await screen.findByText(/No preview/)).toBeInTheDocument();
+  });
+
+  it("says that the series could not be read, and tries again", async () => {
+    const list = instances;
+    instances = null;
+    show(null);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    instances = list;
+    await userEvent.click(retry);
+    expect(await screen.findByRole("button", { name: "Choose a series" })).toBeInTheDocument();
+  });
+
+  it("does not bring a removed link back when a title save ends late", async () => {
+    let finish = () => {};
+    mockApi.updateTopicSonarr.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    mockApi.removeTopicSonarr.mockResolvedValue(undefined);
+    show(LINK);
+    await userEvent.click(screen.getByRole("checkbox", { name: /TEST Show/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove the link" }));
+    expect(await screen.findByText("Not linked")).toBeInTheDocument();
+    await act(async () => finish());
+    expect(screen.getByText("Not linked")).toBeInTheDocument();
+  });
+
+  it("names the category that Sonarr must watch", () => {
+    show(LINK);
+    expect(screen.getByText(/set the same category/)).toBeInTheDocument();
   });
 });

@@ -573,7 +573,8 @@ export interface UpdateTopicSonarrBody {
 // GET /topics/{id}/sonarr/preview: the name a delivery would get. title is
 // empty when the torrent keeps its own name; result says why.
 export interface SonarrTitleProposal {
-  tracker_title: string;
+  // The topic's title; a delivery uses the tracker's current one.
+  topic_title: string;
   series: SonarrSeries;
   title: string;
   result: string;

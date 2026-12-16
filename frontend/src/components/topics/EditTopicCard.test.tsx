@@ -148,6 +148,7 @@ describe("EditTopicCard name for Sonarr", () => {
             { name: "transmission", supports_title: false, supports_file_selection: true, supports_rename: true },
           ],
         });
+      if (path.includes("/sonarr/preview")) return Promise.reject(new Error("down"));
       return base(path);
     });
     render(<EditTopicCard topic={linked} onClose={() => {}} onSaved={() => {}} />, { wrapper: wrap() });

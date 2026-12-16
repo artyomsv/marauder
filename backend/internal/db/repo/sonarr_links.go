@@ -16,7 +16,8 @@ import (
 // SonarrLinks is the repository for topic_sonarr_links: which Sonarr series a
 // topic belongs to, at most one per topic. A detached row is a link the user
 // removed: every read passes over it, and because it keeps the topic's place
-// no grab or backfill links the topic again.
+// no grab or backfill links the topic again. It names no instance, so it also
+// survives the deletion of that instance.
 type SonarrLinks struct {
 	pool sonarrInstancesPool
 }
@@ -88,7 +89,7 @@ SET instance_id = EXCLUDED.instance_id, series_id = EXCLUDED.series_id, tvdb_id 
 // the user has no such topic or the topic has no link.
 func (r *SonarrLinks) Detach(ctx context.Context, topicID, userID uuid.UUID) error {
 	ct, err := r.pool.Exec(ctx, `
-UPDATE topic_sonarr_links l SET detached = true, updated_at = now()
+UPDATE topic_sonarr_links l SET detached = true, instance_id = NULL, updated_at = now()
 FROM topics t
 WHERE l.topic_id = $1 AND NOT l.detached AND t.id = l.topic_id AND t.user_id = $2`, topicID, userID)
 	if err != nil {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { useT } from "@/i18n";
 import { type SonarrLibrary, type SonarrSeries } from "@/lib/api";
@@ -15,6 +15,8 @@ interface SonarrSeriesPickerProps {
   libraries: SonarrLibrary[];
   value: SonarrChoice | null;
   onChange: (value: SonarrChoice | null) => void;
+  // The text while nothing is chosen. The default says what saving does then.
+  emptyLabel?: string;
 }
 
 const keyOf = (instanceId: string, tvdbId: number) => `${instanceId}:${tvdbId}`;
@@ -25,8 +27,15 @@ export function seriesLabel(series: { title: string; year: number }): string {
 
 // Choose a series from the user's Sonarr instances. The text field narrows the
 // list, because a library can hold hundreds of series.
-export function SonarrSeriesPicker({ libraries, value, onChange }: SonarrSeriesPickerProps) {
+export function SonarrSeriesPicker({
+  libraries,
+  value,
+  onChange,
+  emptyLabel,
+}: SonarrSeriesPickerProps) {
   const t = useT();
+  // The add and the edit card can be open together.
+  const id = useId();
   const [filter, setFilter] = useState("");
   const needle = filter.trim().toLowerCase();
   const selected = value ? keyOf(value.instanceId, value.series.tvdb_id) : "";
@@ -51,7 +60,7 @@ export function SonarrSeriesPicker({ libraries, value, onChange }: SonarrSeriesP
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="sonarr-series">{t("topics.sonarrSeries.label")}</Label>
+      <Label htmlFor={id}>{t("topics.sonarrSeries.label")}</Label>
       <Input
         value={filter}
         aria-label={t("topics.sonarrSeries.filter")}
@@ -63,12 +72,12 @@ export function SonarrSeriesPicker({ libraries, value, onChange }: SonarrSeriesP
         }}
       />
       <select
-        id="sonarr-series"
+        id={id}
         value={selected}
         onChange={(e) => pick(e.target.value)}
         className={SELECT_CLASS}
       >
-        <option value="">{t("topics.sonarrSeries.none")}</option>
+        <option value="">{emptyLabel ?? t("topics.sonarrSeries.none")}</option>
         {groups.map((lib) => (
           <optgroup key={lib.instance_id} label={lib.instance_name}>
             {lib.series.map((s) => (

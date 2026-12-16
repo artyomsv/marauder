@@ -181,8 +181,8 @@ func TestSonarrLinksChosenByTheUser(t *testing.T) {
 	pool := integrationPool(t)
 	ctx := context.Background()
 	owner := seedUser(t, pool)
-	links := NewSonarrLinks(pool)
-	instanceID := seedSonarrInstance(t, NewSonarrInstances(pool), owner)
+	instances, links := NewSonarrInstances(pool), NewSonarrLinks(pool)
+	instanceID := seedSonarrInstance(t, instances, owner)
 	topic := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{
 		"source": "sonarr", domain.TopicExtraSonarrInfoHash: "abc",
 	})
@@ -244,6 +244,12 @@ func TestSonarrLinksChosenByTheUser(t *testing.T) {
 	if err := links.Detach(ctx, topic.ID, owner); !errors.Is(err, ErrNotFound) {
 		t.Errorf("second Detach: %v", err)
 	}
+	// The marker must survive the instance it came from.
+	if err := instances.Delete(ctx, instanceID); err != nil {
+		t.Fatal(err)
+	}
+	instanceID = seedSonarrInstance(t, instances, owner)
+	grabbed.InstanceID, chosen.InstanceID = instanceID, instanceID
 	if created, err := links.Create(ctx, &grabbed); err != nil || created {
 		t.Errorf("a later grab linked the topic again: %v, %v", created, err)
 	}

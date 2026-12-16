@@ -64,8 +64,10 @@ type sonarrLibraryView struct {
 }
 
 type sonarrPreviewView struct {
-	TrackerTitle string           `json:"tracker_title"`
-	Series       sonarrSeriesView `json:"series"`
+	// TopicTitle stands in for the tracker title, which is not stored: the
+	// user may have renamed the topic.
+	TopicTitle string           `json:"topic_title"`
+	Series     sonarrSeriesView `json:"series"`
 	// Title is the proposed name, empty when the torrent keeps its own.
 	// Result says why (the sonarr.Title* constants).
 	Title     string `json:"title"`
@@ -248,7 +250,7 @@ func (h *Topics) PreviewSonarr(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, sonarrPreviewView{
-		TrackerTitle: topic.DisplayName, Series: toSonarrSeriesView(series),
+		TopicTitle: topic.DisplayName, Series: toSonarrSeriesView(series),
 		Title: res.Title, Result: res.Result, Numbering: res.Numbering, Gaps: res.Gaps,
 		FilesKnown: files != nil,
 	})

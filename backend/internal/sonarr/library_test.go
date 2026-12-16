@@ -24,8 +24,8 @@ func (f fakeLibraryInstances) ListEnabled(context.Context, *crypto.MasterKey) ([
 	return f.list, f.err
 }
 
-// seriesServer answers /series like Sonarr: all series, or the one asked for.
-func seriesServer(t *testing.T, list ...*Series) *httptest.Server {
+// libraryServer answers /series like Sonarr: all series, or the one asked for.
+func libraryServer(t *testing.T, list ...*Series) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v3/parse" {
@@ -44,7 +44,7 @@ func testLibrary(admin uuid.UUID, list ...domain.SonarrInstance) *Library {
 
 func TestLibrary_List_OnlyOwnInstances(t *testing.T) {
 	user, stranger := uuid.New(), uuid.New()
-	srv := seriesServer(t, testSeries(1, 100, "test b"), testSeries(2, 200, "TEST A"), testSeries(3, 0, "no TVDB id"))
+	srv := libraryServer(t, testSeries(1, 100, "test b"), testSeries(2, 200, "TEST A"), testSeries(3, 0, "no TVDB id"))
 	down := httptest.NewServer(http.NotFoundHandler())
 	down.Close()
 	mine, broken := baseInstance(srv.URL, user), baseInstance(down.URL, user)
@@ -75,7 +75,7 @@ func TestLibrary_List_OnlyOwnInstances(t *testing.T) {
 
 func TestLibrary_Find(t *testing.T) {
 	user := uuid.New()
-	srv := seriesServer(t, testSeries(7, 700, "TEST Show"))
+	srv := libraryServer(t, testSeries(7, 700, "TEST Show"))
 	mine, foreign := baseInstance(srv.URL, user), baseInstance(srv.URL, uuid.New())
 	lib := testLibrary(uuid.New(), mine, foreign)
 	for name, tc := range map[string]struct {
@@ -97,7 +97,7 @@ func TestLibrary_Find(t *testing.T) {
 
 func TestLibrary_Preview(t *testing.T) {
 	user := uuid.New()
-	srv := seriesServer(t, testSeries(7, 700, "TEST Show"))
+	srv := libraryServer(t, testSeries(7, 700, "TEST Show"))
 	mine := baseInstance(srv.URL, user)
 	lib := testLibrary(uuid.New(), mine)
 	series, got, err := lib.Preview(context.Background(), user, mine.ID, 700, TitleRequest{

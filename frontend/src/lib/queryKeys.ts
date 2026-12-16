@@ -41,7 +41,9 @@ export const QK = {
 
   // /sonarr/series — the series of the user's own Sonarr instances, and
   // /topics/{id}/sonarr/preview — the name a topic's torrent would get.
-  sonarrSeries: ["sonarr-series"] as const,
+  // The series key starts with sonarrInstances, so a changed instance
+  // refreshes both.
+  sonarrSeries: ["sonarr-instances", "series"] as const,
   sonarrPreview: (topicId: string, instanceId: string, tvdbId: number) =>
     ["sonarr-preview", topicId, instanceId, tvdbId] as const,
 

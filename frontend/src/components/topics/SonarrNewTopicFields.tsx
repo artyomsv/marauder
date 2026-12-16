@@ -1,4 +1,5 @@
 import { useT } from "@/i18n";
+import { SonarrLoadFailed } from "./SonarrLoadFailed";
 import { SonarrSeriesPicker, type SonarrChoice } from "./SonarrSeriesPicker";
 import { useSonarrLibraries } from "./useSonarrLibraries";
 import { useTitleUnsupportedClient } from "./useTitleUnsupportedClient";
@@ -19,8 +20,9 @@ interface SonarrNewTopicFieldsProps {
 // topic, so it is in the edit card only.
 export function SonarrNewTopicFields({ value, onChange, clientId }: SonarrNewTopicFieldsProps) {
   const t = useT();
-  const libraries = useSonarrLibraries();
+  const { libraries, failed, retry } = useSonarrLibraries();
   const unsupported = useTitleUnsupportedClient(clientId);
+  if (failed && libraries.length === 0) return <SonarrLoadFailed onRetry={retry} />;
   if (libraries.length === 0) return null;
   return (
     <section className="space-y-3 rounded-md border border-border/60 p-3" aria-label="Sonarr">

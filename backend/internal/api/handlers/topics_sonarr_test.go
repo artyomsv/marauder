@@ -207,7 +207,7 @@ func TestTopicsPreviewSonarr(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := sonarrPreviewView{
-				TrackerTitle: "TEST topic", Series: toSonarrSeriesView(testChosenSeries), Title: "TEST Show S01E01",
+				TopicTitle: "TEST topic", Series: toSonarrSeriesView(testChosenSeries), Title: "TEST Show S01E01",
 				Result: sonarr.TitleSet, Numbering: "S01E01", FilesKnown: tc.filesKnown,
 			}
 			if got != want || library.request.TrackerTitle != "TEST topic" || len(library.request.Files) != len(tc.files.files) {
