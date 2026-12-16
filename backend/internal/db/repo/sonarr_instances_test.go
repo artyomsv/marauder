@@ -75,11 +75,11 @@ func TestSonarrInstances_ReplaceDefaultsRoundTripAndPlaceholders(t *testing.T) {
 						t.Errorf("no-key update placeholders: %s, %v", fp.queryRowSQL, fp.queryRowArgs)
 					}
 				} else {
-					if len(fp.queryRowArgs) != 14 || fp.queryRowArgs[13] != id || !strings.Contains(fp.queryRowSQL, "api_key_enc = $12, api_key_nonce = $13 WHERE id = $14") {
+					if len(fp.queryRowArgs) != 15 || fp.queryRowArgs[14] != id || !strings.Contains(fp.queryRowSQL, "api_key_enc = $13, api_key_nonce = $14 WHERE id = $15") {
 						t.Fatalf("key update placeholders: %s, %v", fp.queryRowSQL, fp.queryRowArgs)
 					}
-					enc, encOK := fp.queryRowArgs[11].([]byte)
-					nonce, nonceOK := fp.queryRowArgs[12].([]byte)
+					enc, encOK := fp.queryRowArgs[12].([]byte)
+					nonce, nonceOK := fp.queryRowArgs[13].([]byte)
 					if !encOK || !nonceOK {
 						t.Fatal("missing encrypted key arguments")
 					}
