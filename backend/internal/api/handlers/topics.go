@@ -55,6 +55,8 @@ type sonarrLinksStore interface {
 	ListForUser(ctx context.Context, userID uuid.UUID) (map[uuid.UUID]*domain.SonarrLink, error)
 	Get(ctx context.Context, topicID uuid.UUID) (*domain.SonarrLink, error)
 	SetNormalizeTitle(ctx context.Context, topicID, userID uuid.UUID, on bool) error
+	Assign(ctx context.Context, userID uuid.UUID, l *domain.SonarrLink) error
+	Detach(ctx context.Context, topicID, userID uuid.UUID) error
 }
 
 // clientsLookup is the consumer seam over *repo.Clients used to resolve a
@@ -94,6 +96,10 @@ type Topics struct {
 	// Links adds the linked Sonarr series to topic responses. Nil-safe, and a
 	// read failure only leaves the series out.
 	Links sonarrLinksStore
+	// Library answers questions about the user's Sonarr series, and Files
+	// gives the last delivered file list for the title preview.
+	Library sonarrLibrary
+	Files   deliveredFiles
 	// Creds lets topic creation resolve metadata as the user. Nil-safe:
 	// without it a login-gated tracker is read anonymously and stores no
 	// poster.
@@ -165,6 +171,9 @@ type createTopicReq struct {
 	Quality      string `json:"quality,omitempty"`
 	StartSeason  *int   `json:"start_season,omitempty"`
 	StartEpisode *int   `json:"start_episode,omitempty"`
+
+	// Sonarr links the new topic to a series of a Sonarr instance.
+	Sonarr *sonarrChoiceReq `json:"sonarr,omitempty"`
 }
 
 // List handles GET /topics.
@@ -218,6 +227,16 @@ func (h *Topics) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Checked before the topic exists, so a bad choice creates nothing.
+	var link *domain.SonarrLink
+	if req.Sonarr != nil {
+		var perr *problem.Error
+		if link, perr = h.chosenLink(r.Context(), uid, *req.Sonarr); perr != nil {
+			problem.Write(w, r, h.BaseURL, perr)
+			return
+		}
+	}
+
 	defaults := h.topicDefaults(r.Context())
 	res, err := topics.BuildAndCreate(r.Context(), h.Topics, topics.CreateInput{
 		UserID:           uid,
@@ -265,6 +284,15 @@ func (h *Topics) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	created := res.Topic
+	if link != nil {
+		link.TopicID = created.ID
+		if lerr := h.Links.Assign(r.Context(), uid, link); lerr != nil {
+			// The topic exists and works; its edit card can set the series.
+			h.Log.Error().Err(lerr).Str("topic_id", created.ID.String()).Msg("store sonarr link of a new topic failed")
+		} else {
+			created.SonarrLink = link
+		}
+	}
 	if h.Emit != nil {
 		h.Emit(r.Context(), events.Event{
 			UserID:     created.UserID,
@@ -740,47 +768,6 @@ func (h *Topics) setStatus(w http.ResponseWriter, r *http.Request, status domain
 	}
 	if uerr := h.Topics.UpdateStatus(r.Context(), id, uid, status); uerr != nil {
 		problem.Write(w, r, h.BaseURL, problem.ErrInternal(uerr.Error()))
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// updateSonarrReq is the body of PUT /topics/{id}/sonarr. The pointer tells an
-// absent field, which is refused, from an explicit false.
-type updateSonarrReq struct {
-	NormalizeTitle *bool `json:"normalize_title"`
-}
-
-// UpdateSonarr handles PUT /topics/{id}/sonarr: the topic's own settings for
-// its linked Sonarr series. 404 for a topic that is not the user's and for one
-// without a link alike.
-func (h *Topics) UpdateSonarr(w http.ResponseWriter, r *http.Request) {
-	uid, perr := currentUserID(r)
-	if perr != nil {
-		problem.Write(w, r, h.BaseURL, perr)
-		return
-	}
-	id, ierr := uuid.Parse(chi.URLParam(r, "id"))
-	if ierr != nil {
-		problem.Write(w, r, h.BaseURL, problem.ErrBadRequest("invalid id"))
-		return
-	}
-	var req updateSonarrReq
-	if jerr := json.NewDecoder(r.Body).Decode(&req); jerr != nil {
-		problem.Write(w, r, h.BaseURL, problem.ErrBadRequest("invalid JSON"))
-		return
-	}
-	if req.NormalizeTitle == nil {
-		problem.Write(w, r, h.BaseURL, problem.ErrBadRequest("normalize_title is required"))
-		return
-	}
-	if err := h.Links.SetNormalizeTitle(r.Context(), id, uid, *req.NormalizeTitle); err != nil {
-		if errors.Is(err, repo.ErrNotFound) {
-			problem.Write(w, r, h.BaseURL, problem.ErrNotFound("topic has no linked Sonarr series"))
-			return
-		}
-		h.Log.Error().Err(err).Str("topic_id", id.String()).Msg("store sonarr title setting failed")
-		problem.Write(w, r, h.BaseURL, problem.ErrInternal("could not save the Sonarr setting"))
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

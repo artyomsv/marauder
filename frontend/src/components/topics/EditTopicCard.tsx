@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { api, type Topic } from "@/lib/api";
 import { Card } from "@/components/ui/card";
 import { DEFAULT_CHECK_INTERVAL_SEC } from "@/lib/check-interval";
-import { SonarrTitleToggle } from "./SonarrTitleToggle";
+import { SonarrLinkSection } from "./SonarrLinkSection";
 import { TopicForm, type TopicFormValues } from "./TopicForm";
 
 interface EditTopicCardProps {
@@ -104,11 +104,7 @@ export function EditTopicCard({ topic, onClose, onSaved }: EditTopicCardProps) {
             setError(null);
             update.mutate(v);
           }}
-          renderExtra={(clientId) =>
-            topic.SonarrLink && (
-              <SonarrTitleToggle topicId={topic.ID} clientId={clientId} link={topic.SonarrLink} />
-            )
-          }
+          renderExtra={(clientId) => <SonarrLinkSection topic={topic} clientId={clientId} />}
         />
       </Card>
     </motion.div>

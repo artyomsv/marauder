@@ -410,4 +410,35 @@ describe("new topic check interval default", () => {
     await submitTopic();
     expect(postedBody().check_interval_sec).toBe(3600);
   });
+
+  it("links the new topic to the chosen Sonarr series", async () => {
+    const base = mockApi.get.getMockImplementation() as (path: string) => Promise<unknown>;
+    mockApi.get.mockImplementation((path: string) =>
+      path === "/sonarr/series"
+        ? Promise.resolve({
+            instances: [
+              {
+                instance_id: "i-1",
+                instance_name: "TEST main",
+                unreachable: false,
+                series: [{ tvdb_id: 700, title: "TEST Show", year: 1970, type: "standard" }],
+              },
+            ],
+          })
+        : base(path),
+    );
+    mockApi.post.mockResolvedValue({});
+    render(<AddTopicCard onClose={() => {}} onCreated={() => {}} />, { wrapper: wrap() });
+    await userEvent.type(screen.getByLabelText(/URL or magnet link/i), "https://example.com/t/1");
+    await userEvent.selectOptions(await screen.findByLabelText("Sonarr series"), "TEST Show (1970)");
+    await userEvent.click(screen.getByRole("checkbox", { name: /TEST Show/ }));
+    await userEvent.click(screen.getByRole("button", { name: /add topic/i }));
+
+    expect(mockApi.post).toHaveBeenCalledWith(
+      "/topics",
+      expect.objectContaining({
+        sonarr: { instance_id: "i-1", tvdb_id: 700, normalize_title: true },
+      }),
+    );
+  });
 });

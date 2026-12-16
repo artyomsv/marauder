@@ -52,6 +52,10 @@ type TitleResult struct {
 	Title  string
 	Result string
 	Note   string
+	// Numbering is what the files or the title contain ("S04E01-E03"), empty
+	// when unclear. Gaps reports episodes in that range that the files lack.
+	Numbering string
+	Gaps      bool
 }
 
 // titleLinks reads a topic's link. *repo.SonarrLinks satisfies it.
@@ -113,15 +117,21 @@ func (t *Titler) ReleaseTitle(ctx context.Context, req TitleRequest) TitleResult
 	if !inst.Enabled {
 		return TitleResult{}
 	}
+	return proposeTitle(ctx, log, inst, link.Series, req)
+}
+
+// proposeTitle builds the name for a delivery of series and lets the instance
+// confirm it.
+func proposeTitle(ctx context.Context, log zerolog.Logger, inst *domain.SonarrInstance, series domain.SonarrSeries, req TitleRequest) TitleResult {
 	if !req.ClientCanName {
 		return keepName(TitleNoClient, "this client cannot name a torrent")
 	}
-	if link.Series.Type != "standard" {
-		return keepName(TitleNumbering, fmt.Sprintf("%q numbering is not supported yet", link.Series.Type))
+	if series.Type != "standard" {
+		return keepName(TitleNumbering, fmt.Sprintf("%q numbering is not supported yet", series.Type))
 	}
 
 	title, err := releasetitle.Build(releasetitle.Input{
-		Series: link.Series, TrackerTitle: req.TrackerTitle, TorrentName: req.TorrentName, Files: req.Files,
+		Series: series, TrackerTitle: req.TrackerTitle, TorrentName: req.TorrentName, Files: req.Files,
 	})
 	switch {
 	case errors.Is(err, releasetitle.ErrNoNumbering):
@@ -133,6 +143,11 @@ func (t *Titler) ReleaseTitle(ctx context.Context, req TitleRequest) TitleResult
 		return keepName(TitleError, "no title could be built")
 	}
 
+	// Every answer from here on says what the delivery contains.
+	answer := func(res TitleResult) TitleResult {
+		res.Numbering, res.Gaps = title.Numbering.String(), title.Numbering.Gaps
+		return res
+	}
 	client := NewClient(inst.URL, inst.APIKey, titleTimeout)
 	candidates := []string{title.String()}
 	if withYear, ok := title.WithYear(); ok {
@@ -142,18 +157,18 @@ func (t *Titler) ReleaseTitle(ctx context.Context, req TitleRequest) TitleResult
 		parsed, err := client.Parse(ctx, name)
 		if err != nil {
 			log.Warn().Err(err).Msg("sonarr title check failed; torrent keeps its name")
-			return keepName(TitleError, "Sonarr did not answer")
+			return answer(keepName(TitleError, "Sonarr did not answer"))
 		}
-		if parsed.matches(link.Series.TVDBID, title.Numbering) {
+		if parsed.matches(series.TVDBID, title.Numbering) {
 			note := "Name for Sonarr: " + name
 			if title.Numbering.Gaps {
 				note += "\nSome episodes in this range are not in the torrent, so Sonarr may keep a warning after the import."
 			}
-			return TitleResult{Title: name, Result: TitleSet, Note: note}
+			return answer(TitleResult{Title: name, Result: TitleSet, Note: note})
 		}
 		log.Debug().Str("title", name).Msg("sonarr reads this title as another release")
 	}
-	return keepName(TitleMismatch, fmt.Sprintf("Sonarr does not match the new name to %q", link.Series.Title))
+	return answer(keepName(TitleMismatch, fmt.Sprintf("Sonarr does not match the new name to %q", series.Title)))
 }
 
 // matches reports whether Sonarr read exactly the series and the episodes the

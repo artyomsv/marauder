@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Choose the Sonarr series of a topic.** Link a topic to a series from your
+  Sonarr instances when you add it or in its edit card, also for topics added by
+  hand. Correct a wrong link, or remove it: Marauder then does not link the topic
+  again by itself. The edit card also shows a preview of the name Sonarr would
+  see, the episodes, the numbering mode and what is not clear. See
+  [docs/sonarr-integration.md](docs/sonarr-integration.md).
+
 ## [1.32.0] - 2026-12-16
 
 ### Added

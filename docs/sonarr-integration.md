@@ -55,6 +55,17 @@ badge then reads `Sonarr: <series>`.
   deleted and added again is found under its new id.
 - Deleting the Sonarr instance in Marauder removes its links. The topics stay.
 
+**Choose the series yourself.** The edit card of a topic, and the form for a new
+one, let you pick a series from your Sonarr instances. Use it for a topic you
+added by hand, or to correct a wrong link.
+
+- You see only the instances you own: the ones you created, and for the first
+  admin also those without an owner.
+- **Remove the link** is final for Marauder: no later grab links the topic
+  again. You can still choose a series yourself.
+- A linked topic does not get Sonarr's category by itself. Sonarr imports only
+  from the category it watches, so set the same one on the topic.
+
 The metric `marauder_sonarr_links_total{outcome}` counts these decisions.
 
 ### Names Sonarr can read
@@ -70,7 +81,11 @@ It is off by default:
   the Sonarr instance. It applies to topics this instance creates from then on
   and never changes a topic that already exists.
 - **An existing topic:** turn it on in the topic's edit card. The topic needs a
-  linked series.
+  linked series. The card shows a **preview**: the topic title, the name
+  Sonarr would see, the series, the episodes, the numbering mode and what is not
+  clear. It is built from the topic's title and the files of the last download.
+  A download also uses the tracker's current title and the torrent's own name, so
+  the real name can differ.
 
 Marauder then names each torrent when it adds it, for example:
 

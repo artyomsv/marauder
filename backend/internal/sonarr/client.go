@@ -185,6 +185,15 @@ func (c *Client) SeriesByTVDBID(ctx context.Context, tvdbID int) (*Series, error
 	return nil, nil
 }
 
+// ListSeries returns the instance's whole library.
+func (c *Client) ListSeries(ctx context.Context) ([]Series, error) {
+	var list []Series
+	if err := c.getJSON(ctx, "/api/v3/series", nil, &list); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
 // ParseResult is what Sonarr reads in a release title.
 type ParseResult struct {
 	Series  *Series        `json:"series"`
@@ -234,7 +243,9 @@ func (c *Client) getJSON(ctx context.Context, path string, q url.Values, out any
 		return fmt.Errorf("sonarr: GET %s: unexpected status %d", path, resp.StatusCode)
 	}
 
-	const maxBody = 16 << 20 // 16 MiB cap on the response body
+	// The largest answer is ListSeries: about 6 KB per series without artwork
+	// (Sonarr 4.0.17), so this holds a library of several thousand.
+	const maxBody = 64 << 20
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
 		return fmt.Errorf("sonarr: read %s: %w", path, err)

@@ -20,6 +20,7 @@ import { OIDCCallbackPage } from "@/pages/OIDCCallback";
 import { SettingsPage } from "@/pages/Settings";
 import { IntegrationsPage } from "@/pages/Integrations";
 import { CredentialsPage } from "@/pages/Credentials";
+import { clearOnSignOut } from "@/lib/clear-on-sign-out";
 import { useAuthStore } from "@/lib/auth-store";
 import { api, type Me } from "@/lib/api";
 import { EventStreamProvider } from "@/components/EventStreamProvider";
@@ -33,6 +34,7 @@ const queryClient = new QueryClient({
     },
   },
 });
+clearOnSignOut(queryClient);
 
 function ProtectedLayout() {
   const accessToken = useAuthStore((s) => s.accessToken);

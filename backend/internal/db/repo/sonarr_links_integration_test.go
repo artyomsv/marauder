@@ -174,3 +174,103 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 	}
 	reload(t, pool, topic.ID)
 }
+
+// The user's choice wins over every automatic link, and a removed link stays
+// removed until the user picks a series again.
+func TestSonarrLinksChosenByTheUser(t *testing.T) {
+	pool := integrationPool(t)
+	ctx := context.Background()
+	owner := seedUser(t, pool)
+	instances, links := NewSonarrInstances(pool), NewSonarrLinks(pool)
+	instanceID := seedSonarrInstance(t, instances, owner)
+	topic := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{
+		"source": "sonarr", domain.TopicExtraSonarrInfoHash: "abc",
+	})
+	grabbed := domain.SonarrLink{
+		TopicID: topic.ID, InstanceID: instanceID,
+		Series:       domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show", Year: 1970, Type: "standard"},
+		GrabbedTitle: "TEST grab", GrabbedDownloadID: "ABC",
+	}
+	if created, err := links.Create(ctx, &grabbed); err != nil || !created {
+		t.Fatalf("create = %v, %v", created, err)
+	}
+
+	chosen := domain.SonarrLink{
+		TopicID: topic.ID, InstanceID: instanceID, NormalizeTitle: true,
+		Series: domain.SonarrSeries{ID: 9, TVDBID: 900, Title: "TEST Other", Year: 1971, Type: "anime"},
+	}
+	stranger := uuid.New()
+	if err := links.Assign(ctx, stranger, &chosen); !errors.Is(err, ErrNotFound) {
+		t.Errorf("another user assigned a series: %v", err)
+	}
+	if err := links.Detach(ctx, topic.ID, stranger); !errors.Is(err, ErrNotFound) {
+		t.Errorf("another user removed the link: %v", err)
+	}
+	if l, err := links.Get(ctx, topic.ID); err != nil || l.Series != grabbed.Series {
+		t.Fatalf("link = %+v, %v; want the grabbed one unchanged", l, err)
+	}
+
+	want := func(step string, want domain.SonarrLink) {
+		t.Helper()
+		l, err := links.Get(ctx, topic.ID)
+		if err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		want.ValidatedAt = l.ValidatedAt
+		if *l != want {
+			t.Errorf("%s: link = %+v, want %+v", step, *l, want)
+		}
+	}
+	if err := links.Assign(ctx, owner, &chosen); err != nil {
+		t.Fatal(err)
+	}
+	want("replaced", chosen)
+
+	if err := links.Detach(ctx, topic.ID, owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := links.Get(ctx, topic.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Get after Detach: %v, want ErrNotFound", err)
+	}
+	if list, err := links.ListForUser(ctx, owner); err != nil || len(list) != 0 {
+		t.Errorf("ListForUser after Detach = %v, %v", list, err)
+	}
+	if stale, err := links.ListStale(ctx, instanceID, time.Now().Add(time.Hour), 10); err != nil || len(stale) != 0 {
+		t.Errorf("ListStale after Detach = %v, %v", stale, err)
+	}
+	if err := links.SetNormalizeTitle(ctx, topic.ID, owner, true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetNormalizeTitle after Detach: %v", err)
+	}
+	if err := links.Detach(ctx, topic.ID, owner); !errors.Is(err, ErrNotFound) {
+		t.Errorf("second Detach: %v", err)
+	}
+	// The marker must survive the instance it came from.
+	if err := instances.Delete(ctx, instanceID); err != nil {
+		t.Fatal(err)
+	}
+	instanceID = seedSonarrInstance(t, instances, owner)
+	grabbed.InstanceID, chosen.InstanceID = instanceID, instanceID
+	if created, err := links.Create(ctx, &grabbed); err != nil || created {
+		t.Errorf("a later grab linked the topic again: %v, %v", created, err)
+	}
+	unlinked, err := links.ListUnlinked(ctx, nil, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range unlinked {
+		if u.TopicID == topic.ID {
+			t.Error("the backfill was offered a topic whose link was removed")
+		}
+	}
+
+	if err := links.Assign(ctx, owner, &chosen); err != nil {
+		t.Fatal(err)
+	}
+	want("assigned again", chosen)
+
+	manual := seedTopic(t, pool, owner, domain.TopicStatusActive, nil)
+	chosen.TopicID = manual.ID
+	if err := links.Assign(ctx, owner, &chosen); err != nil {
+		t.Errorf("assign to a topic added by hand: %v", err)
+	}
+}

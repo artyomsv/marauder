@@ -274,7 +274,7 @@ var (
 		[]string{"outcome"}, // created|updated|duplicate|no_tracker|disallowed|error
 	)
 
-	// SonarrLinksTotal counts topic-to-series link decisions by outcome.
+	// SonarrLinksTotal counts automatic topic-to-series link decisions by outcome.
 	SonarrLinksTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "marauder_sonarr_links_total",

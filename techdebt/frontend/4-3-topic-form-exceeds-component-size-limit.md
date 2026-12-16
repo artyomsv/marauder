@@ -26,6 +26,10 @@ longer appears in that list. The file still grew on net (412 → ~460 lines) —
 the indicator added the two pending flags and the URL-settled gate — so the two
 remaining extractions below are unchanged.
 
+**Update 2026-12-16.** The credential banners were extracted to
+`TopicCredentialHint.tsx` (artyomsv/marauder#284). The delivery fields below are
+still open, and the file is still far over the limit.
+
 It is a sibling of the already-acknowledged `Clients.tsx` pre-existing size
 debt noted in `CLAUDE.md` (`Topics.tsx`, the third member of that group, was
 fixed by the 2026-07-30 topic-reset work — extracted down to 216 lines).
