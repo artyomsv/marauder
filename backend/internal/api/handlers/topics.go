@@ -49,6 +49,13 @@ type deliveriesStore interface {
 	DeleteForTopic(ctx context.Context, topicID, userID uuid.UUID) (int64, error)
 }
 
+// sonarrLinksReader reads which Sonarr series a user's topics belong to.
+// *repo.SonarrLinks satisfies it.
+type sonarrLinksReader interface {
+	ListForUser(ctx context.Context, userID uuid.UUID) (map[uuid.UUID]*domain.SonarrLink, error)
+	Get(ctx context.Context, topicID uuid.UUID) (*domain.SonarrLink, error)
+}
+
 // clientsLookup is the consumer seam over *repo.Clients used to resolve a
 // topic's client so its live torrent status can be queried, and to validate
 // ownership on topic write operations.
@@ -83,6 +90,9 @@ type Topics struct {
 	Clients    clientsLookup
 	Notifiers  notifiersLookup
 	Master     configDecryptor
+	// Links adds the linked Sonarr series to topic responses. Nil-safe, and a
+	// read failure only leaves the series out.
+	Links sonarrLinksReader
 	// Creds lets topic creation resolve metadata as the user. Nil-safe:
 	// without it a login-gated tracker is read anonymously and stores no
 	// poster.
@@ -167,6 +177,15 @@ func (h *Topics) List(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		problem.Write(w, r, h.BaseURL, problem.ErrInternal(err.Error()))
 		return
+	}
+	if h.Links != nil {
+		links, lerr := h.Links.ListForUser(r.Context(), uid)
+		if lerr != nil {
+			h.Log.Warn().Err(lerr).Msg("list sonarr links failed; topics returned without them")
+		}
+		for _, t := range list {
+			t.SonarrLink = links[t.ID]
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"topics": list})
 }
@@ -533,6 +552,13 @@ func (h *Topics) Get(w http.ResponseWriter, r *http.Request) {
 		}
 		problem.Write(w, r, h.BaseURL, problem.ErrInternal(gerr.Error()))
 		return
+	}
+	if h.Links != nil {
+		link, lerr := h.Links.Get(r.Context(), t.ID)
+		if lerr != nil && !errors.Is(lerr, repo.ErrNotFound) {
+			h.Log.Warn().Err(lerr).Msg("read sonarr link failed; topic returned without it")
+		}
+		t.SonarrLink = link
 	}
 	writeJSON(w, http.StatusOK, t)
 }

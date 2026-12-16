@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Topics remember their Sonarr series.** When Sonarr's grab creates a topic,
+  Marauder now stores which series it is for, and the topic's **Sonarr** badge
+  shows the series name. The link stays when the tracker changes the title or
+  replaces the torrent. Older Sonarr topics are linked when Sonarr's history
+  still has their grab and it names exactly one series. Deliveries do not
+  change yet: this is the base for automatic imports of updated torrents.
+  (artyomsv/marauder#282, part of artyomsv/marauder#281)
+
 ## [1.30.2] - 2026-12-12
 
 ### Fixed

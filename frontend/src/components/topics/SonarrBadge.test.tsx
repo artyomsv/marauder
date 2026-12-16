@@ -12,6 +12,13 @@ describe("SonarrBadge", () => {
     expect(screen.getByText("Sonarr")).toBeInTheDocument();
   });
 
+  it("names the linked series", () => {
+    const series = { ID: 7, TVDBID: 700, Title: "TEST Show", Year: 1970, Type: "standard" };
+    render(<SonarrBadge topic={{ Extra: null, SonarrLink: { InstanceID: "TEST-1", Series: series } } as Topic} />);
+    expect(screen.getByText("Sonarr: TEST Show")).toBeInTheDocument();
+    expect(screen.getByTitle(/TEST Show/)).toBeInTheDocument();
+  });
+
   it("renders nothing for a manually-added topic", () => {
     const { container } = render(<SonarrBadge topic={topicWith({ quality: "1080p" })} />);
     expect(container).toBeEmptyDOMElement();

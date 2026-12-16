@@ -42,6 +42,7 @@ type Deps struct {
 	Deliveries      *repo.Deliveries
 	TopicEvents     *repo.TopicEvents
 	SonarrInstances *repo.SonarrInstances
+	SonarrLinks     *repo.SonarrLinks
 	TrackerSettings *domains.Store
 	Settings        *repo.Settings
 	Audit           *repo.Audit
@@ -100,6 +101,7 @@ func NewRouter(d Deps) http.Handler {
 		Creds:      d.Creds,
 		Topics:     d.Topics,
 		Deliveries: d.Deliveries,
+		Links:      d.SonarrLinks,
 		Clients:    d.Clients,
 		Notifiers:  d.Notifiers,
 		Master:     d.Master,

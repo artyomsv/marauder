@@ -534,6 +534,19 @@ export interface TopicExtra {
   [key: string]: unknown;
 }
 
+// The Sonarr series a topic belongs to. TVDBID is the identity; the series ID
+// is local to the Sonarr instance.
+export interface SonarrLink {
+  InstanceID: string;
+  Series: {
+    ID: number;
+    TVDBID: number;
+    Title: string;
+    Year: number;
+    Type: string;
+  };
+}
+
 export type Topic = {
   ID: string;
   UserID: string;
@@ -557,6 +570,8 @@ export type Topic = {
   // While true the scheduler keeps DisplayName in sync with the title the
   // tracker reports on each check. Cleared by a manual rename.
   FollowTrackerTitle: boolean;
+  // Absent or null when the topic has no known Sonarr series.
+  SonarrLink?: SonarrLink | null;
   Extra: TopicExtra | null;
   LastHash: string;
   LastCheckedAt: string | null;

@@ -139,9 +139,13 @@ type Topic struct {
 	// keep mode's memory of the last name the scheduler saw or set, used when
 	// the previous torrent is no longer in the client. Ignored for per-episode
 	// trackers and notify-only topics.
-	FolderNameMode    FolderNameMode
-	FolderName        string
-	FolderNameSeen    string
+	FolderNameMode FolderNameMode
+	FolderName     string
+	FolderNameSeen string
+	// SonarrLink is the Sonarr series the topic belongs to, nil when there is
+	// none. Not a topics column: the topic handlers fill it for the UI from
+	// topic_sonarr_links, and every other reader sees nil.
+	SonarrLink        *SonarrLink
 	Extra             map[string]any
 	LastHash          string
 	LastCheckedAt     *time.Time
@@ -357,4 +361,29 @@ type SonarrInstance struct {
 	LastSeenAt               *time.Time // history-poll cursor
 	CreatedAt                time.Time
 	UpdatedAt                time.Time
+}
+
+// SonarrSeries is a series as one Sonarr instance knows it. ID is local to the
+// instance and changes when the series is deleted and added again; TVDBID is
+// the identity that survives that. Type is Sonarr's numbering mode: standard,
+// daily or anime.
+type SonarrSeries struct {
+	ID     int
+	TVDBID int
+	Title  string
+	Year   int
+	Type   string
+}
+
+// SonarrLink ties a topic to the Sonarr series it downloads for, so an update
+// with a new infohash still has a known target (artyomsv/marauder#281).
+type SonarrLink struct {
+	TopicID    uuid.UUID
+	InstanceID uuid.UUID
+	Series     SonarrSeries
+	// GrabbedTitle and GrabbedDownloadID identify the grab the link came from.
+	GrabbedTitle      string
+	GrabbedDownloadID string
+	// ValidatedAt is when the series was last looked up in Sonarr.
+	ValidatedAt time.Time
 }

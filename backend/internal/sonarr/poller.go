@@ -72,6 +72,11 @@ type Poller struct {
 	// settings supplies the instance-wide defaults a new topic starts with.
 	// Nil-safe: without it topics are created with the built-in defaults.
 	settings settingsReader
+	// links remembers which series a topic belongs to. Nil-safe: without it
+	// the poller links nothing. Set with WithLinks.
+	links linksStore
+	// backfill is the state of linkOlderTopics between ticks.
+	backfill backfillState
 
 	// newClient is injectable so tests can point at an httptest server.
 	newClient func(baseURL, apiKey string) *Client
@@ -148,6 +153,7 @@ func (p *Poller) tick(ctx context.Context, lastPolled map[uuid.UUID]time.Time) {
 			delete(lastPolled, id)
 		}
 	}
+	p.linkOlderTopics(ctx, instances, now)
 }
 
 // pollOnce performs one poll for a single instance. It is fail-open: every
@@ -190,6 +196,7 @@ func (p *Poller) pollOnce(ctx context.Context, inst domain.SonarrInstance) {
 		}
 	}
 	metrics.SonarrPollsTotal.WithLabelValues("ok").Inc()
+	p.revalidateLinks(ctx, inst, client)
 }
 
 // processRecords dedupes the batch by topic URL and processes each unique URL
@@ -201,6 +208,8 @@ func (p *Poller) processRecords(ctx context.Context, inst domain.SonarrInstance,
 	// every tick.
 	var maxDate time.Time
 	latestByURL := make(map[string]HistoryRecord, len(records))
+	seriesByURL := make(map[string]int, len(records))
+	ambiguous := map[string]bool{}
 	for _, rec := range records {
 		if rec.Date.After(maxDate) {
 			maxDate = rec.Date
@@ -208,6 +217,12 @@ func (p *Poller) processRecords(ctx context.Context, inst domain.SonarrInstance,
 		url := rec.Data.NzbInfoURL
 		if url == "" {
 			continue
+		}
+		if rec.Series != nil {
+			if seen, ok := seriesByURL[url]; ok && seen != rec.Series.TVDBID {
+				ambiguous[url] = true
+			}
+			seriesByURL[url] = rec.Series.TVDBID
 		}
 		current, exists := latestByURL[url]
 		if !exists || rec.Date.After(current.Date) || (rec.Date.Equal(current.Date) && rec.ID > current.ID) {
@@ -219,7 +234,12 @@ func (p *Poller) processRecords(ctx context.Context, inst domain.SonarrInstance,
 	// URL, but retain the newest grab so a later quality/codec grab for the same
 	// AniLiberty release becomes the monitored variant.
 	unique := make([]HistoryRecord, 0, len(latestByURL))
-	for _, rec := range latestByURL {
+	for url, rec := range latestByURL {
+		if ambiguous[url] {
+			// One topic grabbed for two series: no series is THE series, so
+			// this batch links nothing.
+			rec.Series = nil
+		}
 		unique = append(unique, rec)
 	}
 	slices.SortFunc(unique, func(a, b HistoryRecord) int {
@@ -303,6 +323,7 @@ func (p *Poller) processURL(ctx context.Context, inst domain.SonarrInstance, own
 	p.log.Info().Str("url", url).Str("tracker", tracker.Name()).
 		Str("instance", inst.Name).Str("topic_id", res.Topic.ID.String()).
 		Msg("auto-created topic from sonarr grab")
+	p.linkGrab(ctx, inst, res.Topic.ID, rec)
 	metrics.SonarrTopicsCreatedTotal.Inc()
 	metrics.SonarrRecordsProcessedTotal.WithLabelValues("created").Inc()
 }
@@ -348,6 +369,7 @@ func (p *Poller) handleExisting(ctx context.Context, inst domain.SonarrInstance,
 	var variantChanged bool
 	if source, ok := existing.Extra["source"].(string); ok && source == topicSourceSonarr {
 		mergedExtra, variantChanged = mergeSonarrTopicExtra(existing.Extra, rec)
+		p.linkGrab(ctx, inst, existing.ID, rec)
 	}
 	realign := inst.UpdateExisting && needsRealign(existing, inst)
 	if !variantChanged && !realign {

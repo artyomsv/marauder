@@ -374,6 +374,7 @@ const en: Record<string, string> = {
     "Deleting old files is off: with a folder name both versions share the folder, so the new files would be deleted too.",
 
   // Folder name in the client (issue #225)
+  "topics.sonarr.linked": "Linked to the Sonarr series {series}",
   "topics.folderName.label": "Folder name in the client",
   "topics.folderName.mode.default": "Tracker's name",
   "topics.folderName.mode.keep": "Keep the name from my client",
