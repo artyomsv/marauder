@@ -132,7 +132,7 @@ describe("EditTopicCard name for Sonarr", () => {
   };
 
   it("follows the client picked in the form, not the saved one", async () => {
-    const base = mockApi.get.getMockImplementation()!;
+    const base = mockApi.get.getMockImplementation() as (path: string) => Promise<unknown>;
     mockApi.get.mockImplementation((path: string) => {
       if (path.startsWith("/clients"))
         return Promise.resolve({
