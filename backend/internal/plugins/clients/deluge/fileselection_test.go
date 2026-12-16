@@ -142,3 +142,21 @@ func TestFiles_NegativeIndexDoesNotPanic(t *testing.T) {
 		t.Errorf("Files = (%+v, %v), want the entry passed through", got, err)
 	}
 }
+
+// The name for Sonarr must be part of the add itself: Sonarr reads it once.
+func TestAdd_Title(t *testing.T) {
+	for _, title := range []string{"TEST Show S01E01", ""} {
+		srv, calls := newSelectServer(t, `{}`)
+		p := &plugin{sessions: map[string]*session{}}
+		if err := p.Add(context.Background(), delugeCfg(srv.URL),
+			&domain.Payload{MagnetURI: "magnet:?xt=urn:btih:abc"}, domain.AddOptions{Title: title}); err != nil {
+			t.Fatal(err)
+		}
+		last := (*calls)[len(*calls)-1]
+		opts := last["params"].([]any)[1].(map[string]any)
+		got, sent := opts["name"]
+		if sent != (title != "") || (sent && got != title) {
+			t.Errorf("title %q: name = %v, sent = %v", title, got, sent)
+		}
+	}
+}

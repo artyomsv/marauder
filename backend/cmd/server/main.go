@@ -259,6 +259,7 @@ func run() error {
 	tickets := sse.NewTicketStore()
 	bus := events.New(topicEventsRepo, disp, hub, logger) // hub is the live SSE publisher
 	sch := scheduler.New(cfg, logger, topicsRepo, clientsRepo, credsRepo, deliveriesRepo, master, bus, domainStore)
+	sch.SetReleaseTitler(sonarr.NewTitler(logger, master, sonarrLinksRepo, sonarrInstancesRepo))
 	go func() {
 		if err := sch.Start(rootCtx); err != nil {
 			logger.Error().Err(err).Msg("scheduler exited with error")

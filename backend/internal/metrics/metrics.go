@@ -130,6 +130,18 @@ var (
 		[]string{"client", "result"},
 	)
 
+	// SchedulerSonarrTitleTotal counts outcomes of naming a delivery for
+	// Sonarr by client and result: set, unsupported_client,
+	// unsupported_numbering, no_episodes, mixed_quality, mismatch, error.
+	// Everything but "set" keeps the torrent's own name.
+	SchedulerSonarrTitleTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "marauder_scheduler_sonarr_title_total",
+			Help: "Outcomes of naming a delivery for Sonarr, partitioned by client and result.",
+		},
+		[]string{"client", "result"},
+	)
+
 	// SchedulerFolderRenameTotal counts outcomes of the per-topic folder name
 	// (issue #225) by client and result: renamed, same_name, magnet,
 	// single_file, unreadable, no_root, running, has_data, unsupported, failed.

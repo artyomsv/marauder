@@ -193,6 +193,9 @@ const ru: Record<string, string> = {
   "settings.sonarr.categoryHintFree": "Вкладывается в базовую папку загрузки клиента.",
   "settings.sonarr.defaultDownloadDir": "Папка загрузки по умолчанию",
   "settings.sonarr.updateExisting": "Приводить существующие темы к этим значениям",
+  "settings.sonarr.normalizeTitle": "Давать обновлённым торрентам имена, понятные Sonarr",
+  "settings.sonarr.normalizeTitleHint":
+    "Для тем, связанных с сериалом в этом Sonarr. Меняется только имя торрента в qBittorrent или Deluge, файлы сохраняют свои имена. Для каждой темы это можно изменить.",
   "settings.sonarr.lastSeen": "Последний опрос",
   "settings.sonarr.test": "Проверить подключение",
   "settings.sonarr.testing": "Проверка…",
@@ -372,6 +375,12 @@ const ru: Record<string, string> = {
 
   // Имя папки в клиенте (issue #225)
   "topics.sonarr.linked": "Связано с сериалом {series} в Sonarr",
+  "topics.sonarrTitle.label": "Имя торрента для Sonarr ({series})",
+  "topics.sonarrTitle.inherit": "Как в настройках Sonarr",
+  "topics.sonarrTitle.on": "Давать имя, понятное Sonarr",
+  "topics.sonarrTitle.off": "Оставлять имя с трекера",
+  "topics.sonarrTitle.help": "Сохраняется сразу. Действует со следующей загрузки.",
+  "topics.sonarrTitle.failed": "Не удалось сохранить настройку.",
   "topics.folderName.label": "Имя папки в клиенте",
   "topics.folderName.mode.default": "Как на трекере",
   "topics.folderName.mode.keep": "Сохранять имя из клиента",

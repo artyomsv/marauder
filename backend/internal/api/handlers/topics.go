@@ -49,11 +49,12 @@ type deliveriesStore interface {
 	DeleteForTopic(ctx context.Context, topicID, userID uuid.UUID) (int64, error)
 }
 
-// sonarrLinksReader reads which Sonarr series a user's topics belong to.
-// *repo.SonarrLinks satisfies it.
-type sonarrLinksReader interface {
+// sonarrLinksStore reads which Sonarr series a user's topics belong to and
+// stores a topic's own choices about it. *repo.SonarrLinks satisfies it.
+type sonarrLinksStore interface {
 	ListForUser(ctx context.Context, userID uuid.UUID) (map[uuid.UUID]*domain.SonarrLink, error)
 	Get(ctx context.Context, topicID uuid.UUID) (*domain.SonarrLink, error)
+	SetNormalizeTitle(ctx context.Context, topicID, userID uuid.UUID, on *bool) error
 }
 
 // clientsLookup is the consumer seam over *repo.Clients used to resolve a
@@ -92,7 +93,7 @@ type Topics struct {
 	Master     configDecryptor
 	// Links adds the linked Sonarr series to topic responses. Nil-safe, and a
 	// read failure only leaves the series out.
-	Links sonarrLinksReader
+	Links sonarrLinksStore
 	// Creds lets topic creation resolve metadata as the user. Nil-safe:
 	// without it a login-gated tracker is read anonymously and stores no
 	// poster.
@@ -739,6 +740,42 @@ func (h *Topics) setStatus(w http.ResponseWriter, r *http.Request, status domain
 	}
 	if uerr := h.Topics.UpdateStatus(r.Context(), id, uid, status); uerr != nil {
 		problem.Write(w, r, h.BaseURL, problem.ErrInternal(uerr.Error()))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// updateSonarrReq is the body of PUT /topics/{id}/sonarr. A null (or absent)
+// normalize_title follows the Sonarr instance.
+type updateSonarrReq struct {
+	NormalizeTitle *bool `json:"normalize_title"`
+}
+
+// UpdateSonarr handles PUT /topics/{id}/sonarr: the topic's own settings for
+// its linked Sonarr series. 404 for a topic that is not the user's and for one
+// without a link alike.
+func (h *Topics) UpdateSonarr(w http.ResponseWriter, r *http.Request) {
+	uid, perr := currentUserID(r)
+	if perr != nil {
+		problem.Write(w, r, h.BaseURL, perr)
+		return
+	}
+	id, ierr := uuid.Parse(chi.URLParam(r, "id"))
+	if ierr != nil {
+		problem.Write(w, r, h.BaseURL, problem.ErrBadRequest("invalid id"))
+		return
+	}
+	var req updateSonarrReq
+	if jerr := json.NewDecoder(r.Body).Decode(&req); jerr != nil {
+		problem.Write(w, r, h.BaseURL, problem.ErrBadRequest("invalid JSON"))
+		return
+	}
+	if err := h.Links.SetNormalizeTitle(r.Context(), id, uid, req.NormalizeTitle); err != nil {
+		if errors.Is(err, repo.ErrNotFound) {
+			problem.Write(w, r, h.BaseURL, problem.ErrNotFound("topic has no linked Sonarr series"))
+			return
+		}
+		problem.Write(w, r, h.BaseURL, problem.ErrInternal(err.Error()))
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

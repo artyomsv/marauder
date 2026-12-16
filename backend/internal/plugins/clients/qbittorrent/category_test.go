@@ -145,3 +145,14 @@ func TestAdd_NotPausedSendsNeither(t *testing.T) {
 		t.Error("stopped sent for a normal add")
 	}
 }
+
+// The name for Sonarr must be part of the add itself: Sonarr reads it once.
+func TestAdd_Title(t *testing.T) {
+	for _, title := range []string{"TEST Show S01E01", ""} {
+		fields := captureAddFields(t, Config{Username: "admin", Password: "secret"},
+			&domain.Payload{MagnetURI: "magnet:?xt=urn:btih:abc"}, domain.AddOptions{Title: title})
+		if got, sent := fields["rename"]; got != title || sent != (title != "") {
+			t.Errorf("title %q: rename = %q, sent = %v", title, got, sent)
+		}
+	}
+}

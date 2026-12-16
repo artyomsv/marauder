@@ -54,8 +54,11 @@ type session struct {
 	idSeq  int
 }
 
-// Compile-time guarantee the plugin can remove torrents.
-var _ registry.WithRemoval = (*plugin)(nil)
+// Compile-time guarantee the plugin can remove torrents and name them.
+var (
+	_ registry.WithRemoval = (*plugin)(nil)
+	_ registry.WithTitle   = (*plugin)(nil)
+)
 
 func init() {
 	registry.RegisterClient(&plugin{sessions: map[string]*session{}})
@@ -63,6 +66,9 @@ func init() {
 
 func (p *plugin) Name() string        { return "deluge" }
 func (p *plugin) DisplayName() string { return "Deluge" }
+
+// TitlesOnAdd marks registry.WithTitle.
+func (p *plugin) TitlesOnAdd() {}
 
 func (p *plugin) ConfigSchema() map[string]any {
 	return map[string]any{
@@ -105,6 +111,10 @@ func (p *plugin) Add(ctx context.Context, rawConfig []byte, payload *domain.Payl
 	}
 	if opts.Paused {
 		dlOpts["add_paused"] = true
+	}
+	if opts.Title != "" {
+		// The display name only: file paths keep the torrent's own names.
+		dlOpts["name"] = opts.Title
 	}
 
 	switch {

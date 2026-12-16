@@ -45,6 +45,7 @@ const editableInstance = {
   default_replace_on_update: null,
   default_replace_delete_data: null,
   update_existing: false,
+  default_normalize_title: false,
   last_seen_at: null,
   created_at: "2026-06-27T00:00:00Z",
   updated_at: "2026-06-27T00:00:00Z",
@@ -77,6 +78,23 @@ describe("SonarrInstanceForm", () => {
     expect(body.name).toBe("Anime");
     expect(body.api_key).toBe("");
     await waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
+
+  it("sends the name-for-Sonarr setting", async () => {
+    mockApi.updateSonarrInstance.mockResolvedValue({});
+    wrap(
+      <SonarrInstanceForm
+        initial={editableInstance}
+        clients={[]}
+        trackers={[]}
+        onDone={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    await userEvent.click(screen.getByLabelText(/names Sonarr can read/i));
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    await waitFor(() => expect(mockApi.updateSonarrInstance).toHaveBeenCalled());
+    expect(mockApi.updateSonarrInstance.mock.calls[0][1].default_normalize_title).toBe(true);
   });
 
   it("offers the selected client's categories in the category combobox", async () => {
@@ -117,6 +135,7 @@ describe("SonarrInstanceForm", () => {
       default_replace_on_update: null,
       default_replace_delete_data: null,
       update_existing: false,
+      default_normalize_title: false,
       last_seen_at: null,
       created_at: "2026-06-27T00:00:00Z",
       updated_at: "2026-06-27T00:00:00Z",

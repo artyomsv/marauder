@@ -195,6 +195,9 @@ const en: Record<string, string> = {
   "settings.sonarr.categoryHintFree": "Nested under the client's base download folder.",
   "settings.sonarr.defaultDownloadDir": "Default download directory",
   "settings.sonarr.updateExisting": "Realign existing topics to these defaults",
+  "settings.sonarr.normalizeTitle": "Give updated torrents names Sonarr can read",
+  "settings.sonarr.normalizeTitleHint":
+    "For topics linked to a series of this Sonarr. Only the torrent's name in qBittorrent or Deluge changes; files keep their names. Each topic can override this.",
   "settings.sonarr.lastSeen": "Last poll",
   "settings.sonarr.test": "Test connection",
   "settings.sonarr.testing": "Testing…",
@@ -375,6 +378,12 @@ const en: Record<string, string> = {
 
   // Folder name in the client (issue #225)
   "topics.sonarr.linked": "Linked to the Sonarr series {series}",
+  "topics.sonarrTitle.label": "Torrent name for Sonarr ({series})",
+  "topics.sonarrTitle.inherit": "Use the Sonarr instance setting",
+  "topics.sonarrTitle.on": "Give a name Sonarr can read",
+  "topics.sonarrTitle.off": "Keep the tracker's name",
+  "topics.sonarrTitle.help": "Saved at once. It applies to the next download.",
+  "topics.sonarrTitle.failed": "Could not save this setting.",
   "topics.folderName.label": "Folder name in the client",
   "topics.folderName.mode.default": "Tracker's name",
   "topics.folderName.mode.keep": "Keep the name from my client",

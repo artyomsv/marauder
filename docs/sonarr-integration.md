@@ -57,6 +57,56 @@ badge then reads `Sonarr: <series>`.
 
 The metric `marauder_sonarr_links_total{outcome}` counts these decisions.
 
+### Names Sonarr can read
+
+Sonarr knows the first torrent of a topic from its own grab. Every tracker
+update is a new torrent, and Sonarr must recognise that one by its **name in
+the download client**. A localized name fails with "Series title mismatch;
+automatic import is not possible".
+
+Turn on **Give updated torrents names Sonarr can read** in the Sonarr instance,
+or for one topic in its edit card. For topics with a linked series, Marauder
+then names each torrent when it adds it, for example:
+
+| | |
+|---|---|
+| Tracker title | `Шоу / Show / Сезон: 4 / Серии: 1-3 из 6 [2024, WEB-DL 1080p] MVO (Studio)` |
+| Name in the client | `Show S04E01-E03 WEB-DL 1080p Russian MVO Studio` |
+
+- The series title comes from Sonarr. The season's release year is left out.
+- The episodes come from the torrent's **file names** (`S04E01`, `4x01`, or
+  `E01` in a season folder), so the range grows by itself. A magnet link has no
+  file list and gets the season only.
+- Source, resolution, codec, HDR, audio, languages, voice, studio, release
+  group and PROPER/REPACK are carried over. `WEB-DLRip` becomes `WEBRip`,
+  because Sonarr does not read the first one. A voice-over marker (`MVO`, `Dub`
+  and so on) without a language counts as Russian.
+- With **Download only new files**, the name covers the new episodes.
+- Only the displayed name changes. File names, folders, the infohash and
+  seeding stay as they are.
+
+Before it uses a name, Marauder asks Sonarr how it reads it. The torrent keeps
+its own name, and the notification says why, when:
+
+- Sonarr matches the name to another series or to none, or does not answer;
+- the seasons and episodes are not clear, for example files named `01.mkv`;
+- the release names more than one quality;
+- the series uses daily or anime numbering (not supported yet);
+- the client cannot name a torrent. qBittorrent and Deluge can. Transmission,
+  µTorrent and the download folder cannot.
+
+Good to know:
+
+- Sonarr reads a name **once**. A torrent that is already blocked stays blocked;
+  import that one by hand.
+- A torrent with several seasons (`S01-S03`) is imported, but Sonarr may keep
+  its queue entry with a warning, because it expects every episode.
+- A good name is not an import. Sonarr still applies its own quality, language
+  and upgrade rules.
+
+The metric `marauder_scheduler_sonarr_title_total{client,result}` counts the
+outcomes.
+
 The poll is deliberately conservative:
 
 - **Go-forward on first enable** — enabling the integration stamps the cursor

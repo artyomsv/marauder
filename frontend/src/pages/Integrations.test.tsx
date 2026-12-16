@@ -23,6 +23,7 @@ vi.mock("@/lib/api", async () => {
         default_replace_on_update: null,
         default_replace_delete_data: null,
         update_existing: false,
+        default_normalize_title: false,
         last_seen_at: null,
       }),
       updateSonarrConfig: vi.fn(),

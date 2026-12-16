@@ -125,6 +125,30 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 		t.Errorf("ListForUser = %+v", byTopic)
 	}
 
+	// The per-topic title choice: only the owner sets it, and nil clears it.
+	on := true
+	if err := links.SetNormalizeTitle(ctx, topic.ID, uuid.New(), &on); !errors.Is(err, ErrNotFound) {
+		t.Errorf("another user set the title choice: %v", err)
+	}
+	for _, want := range []*bool{&on, nil} {
+		if err := links.SetNormalizeTitle(ctx, topic.ID, owner, want); err != nil {
+			t.Fatal(err)
+		}
+		l, err := links.Get(ctx, topic.ID)
+		if err != nil || (l.NormalizeTitle == nil) != (want == nil) {
+			t.Errorf("title choice = %v, %v; want %v", l, err, want)
+		}
+	}
+	// The instance default starts off and round-trips.
+	inst, err := instances.Get(ctx, testMasterKey(t), instanceID)
+	if err != nil || inst.DefaultNormalizeTitle {
+		t.Fatalf("new instance = %+v, %v; want the title default off", inst, err)
+	}
+	inst.DefaultNormalizeTitle = true
+	if got, err := instances.Update(ctx, testMasterKey(t), instanceID, *inst); err != nil || !got.DefaultNormalizeTitle {
+		t.Errorf("updated instance = %+v, %v; want the title default on", got, err)
+	}
+
 	if stale, err := links.ListStale(ctx, instanceID, time.Now().Add(-time.Hour), 10); err != nil || len(stale) != 0 {
 		t.Errorf("fresh link listed as stale: %v, %v", stale, err)
 	}

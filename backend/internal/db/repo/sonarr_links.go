@@ -25,12 +25,14 @@ func NewSonarrLinks(pool *pgxpool.Pool) *SonarrLinks {
 }
 
 const sonarrLinkCols = `l.topic_id, l.instance_id, l.series_id, l.tvdb_id, l.series_title,
-       l.series_year, l.series_type, l.grabbed_title, l.grabbed_download_id, l.validated_at`
+       l.series_year, l.series_type, l.grabbed_title, l.grabbed_download_id,
+       l.normalize_title, l.validated_at`
 
 func scanSonarrLink(row rowScanner) (*domain.SonarrLink, error) {
 	var l domain.SonarrLink
 	if err := row.Scan(&l.TopicID, &l.InstanceID, &l.Series.ID, &l.Series.TVDBID, &l.Series.Title,
-		&l.Series.Year, &l.Series.Type, &l.GrabbedTitle, &l.GrabbedDownloadID, &l.ValidatedAt); err != nil {
+		&l.Series.Year, &l.Series.Type, &l.GrabbedTitle, &l.GrabbedDownloadID,
+		&l.NormalizeTitle, &l.ValidatedAt); err != nil {
 		return nil, err
 	}
 	return &l, nil
@@ -124,6 +126,23 @@ SET series_id = $4, series_title = $5, series_year = $6, series_type = $7,
 WHERE topic_id = $1 AND instance_id = $2 AND tvdb_id = $3`,
 		topicID, instanceID, s.TVDBID, s.ID, s.Title, s.Year, s.Type); err != nil {
 		return fmt.Errorf("sonarr_links: refresh series: %w", err)
+	}
+	return nil
+}
+
+// SetNormalizeTitle stores a topic's own choice about the Sonarr name, nil to
+// follow the instance. The owner is part of the statement; ErrNotFound means
+// the user has no such topic or the topic has no link.
+func (r *SonarrLinks) SetNormalizeTitle(ctx context.Context, topicID, userID uuid.UUID, on *bool) error {
+	ct, err := r.pool.Exec(ctx, `
+UPDATE topic_sonarr_links l SET normalize_title = $3, updated_at = now()
+FROM topics t
+WHERE l.topic_id = $1 AND t.id = l.topic_id AND t.user_id = $2`, topicID, userID, on)
+	if err != nil {
+		return fmt.Errorf("sonarr_links: set normalize title: %w", err)
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrNotFound
 	}
 	return nil
 }

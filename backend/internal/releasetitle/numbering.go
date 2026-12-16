@@ -1,0 +1,191 @@
+package releasetitle
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/artyomsv/marauder/backend/internal/domain"
+)
+
+// ErrNoNumbering means no explicit season or episode token was found, or the
+// tokens contradict each other. Nothing is guessed from other numbers.
+var ErrNoNumbering = errors.New("no clear season and episode numbers")
+
+// Numbering is what a torrent contains. FirstEpisode and LastEpisode are 0
+// for whole seasons; FirstSeason and LastSeason differ only then.
+type Numbering struct {
+	FirstSeason, LastSeason   int
+	FirstEpisode, LastEpisode int
+}
+
+// WholeSeasons reports a title without an episode range.
+func (n Numbering) WholeSeasons() bool { return n.LastEpisode == 0 }
+
+func (n Numbering) String() string {
+	switch {
+	case n.FirstSeason != n.LastSeason:
+		return fmt.Sprintf("S%02d-S%02d", n.FirstSeason, n.LastSeason)
+	case n.WholeSeasons():
+		return fmt.Sprintf("S%02d", n.FirstSeason)
+	case n.FirstEpisode != n.LastEpisode:
+		return fmt.Sprintf("S%02dE%02d-E%02d", n.FirstSeason, n.FirstEpisode, n.LastEpisode)
+	}
+	return fmt.Sprintf("S%02dE%02d", n.FirstSeason, n.FirstEpisode)
+}
+
+// Go's \b knows ASCII only, so every token is delimited by "not a letter or a
+// digit" in any script.
+const (
+	tokenStart = `(?i)(?:^|[^\pL\pN])`
+	tokenEnd   = `(?:$|[^\pL\pN])`
+)
+
+var (
+	// S04E01, S04.E01, S04E01E02, S04E01-E02, S04E01v2.
+	seasonEpisodeRe = regexp.MustCompile(tokenStart + `S(\d{1,3})[ ._-]*E(\d{1,3})((?:[ ._-]*E\d{1,3})*)(?:v\d)?` + tokenEnd)
+	moreEpisodesRe  = regexp.MustCompile(`(?i)E(\d{1,3})`)
+	// 4x01. Two digits for the episode: "2x2" is a TV channel.
+	crossRe = regexp.MustCompile(tokenStart + `(\d{1,2})x(\d{2})` + tokenEnd)
+	// E01 alone, which needs a season from the folder or the title.
+	episodeRe = regexp.MustCompile(tokenStart + `E(\d{1,3})(?:v\d)?` + tokenEnd)
+	// A season without an episode: 4 сезон, 4-й сезон, 1-3 сезоны; S04,
+	// S01-S03; Season 4, Сезон: 4, Сезон 1-3. The [s04e01-12] form gives its
+	// season. Each match is blanked out before the next pattern runs, or "4
+	// сезон: 1-5 серии" would also read as seasons 1 to 5.
+	seasonRes = []*regexp.Regexp{
+		regexp.MustCompile(tokenStart + `(\d{1,2})(?:\s*-\s*(\d{1,2}))?(?:-?(?:й|ый|ой|ий))?\s+сезоны?` + tokenEnd),
+		regexp.MustCompile(tokenStart + `S(\d{1,2})(?:\s*-\s*S(\d{1,2}))?(?:E\d{1,3})?` + tokenEnd),
+		regexp.MustCompile(tokenStart + `(?:Seasons?|Сезоны?)[ :.№_]*(\d{1,2})(?:\s*-\s*(\d{1,2}))?` + tokenEnd),
+	}
+)
+
+var videoExt = []string{".mkv", ".mp4", ".avi", ".m4v", ".ts", ".m2ts", ".mov", ".wmv", ".webm", ".mpg", ".mpeg"}
+
+// VideoFiles returns the paths of the video files in files.
+func VideoFiles(files []domain.TorrentFile) []string {
+	var out []string
+	for _, f := range files {
+		if slices.Contains(videoExt, strings.ToLower(path.Ext(f.Path))) {
+			out = append(out, f.Path)
+		}
+	}
+	return out
+}
+
+// number is strconv.Atoi for a string a pattern already limited to digits.
+func number(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
+}
+
+// seasonsIn returns the distinct seasons a text names, sorted.
+func seasonsIn(text string) []int {
+	var out []int
+	for _, re := range seasonRes {
+		for {
+			m := re.FindStringSubmatchIndex(text)
+			if m == nil {
+				break
+			}
+			first := number(text[m[2]:m[3]])
+			last, end := first, m[3]
+			if m[4] >= 0 {
+				last, end = number(text[m[4]:m[5]]), m[5]
+			}
+			for s := first; s <= last; s++ {
+				out = append(out, s)
+			}
+			text = text[:m[2]] + strings.Repeat(" ", end-m[2]) + text[end:]
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// folderSeason is the one season the file's folders name, innermost first.
+func folderSeason(file string) (int, bool) {
+	for dir := path.Dir(file); dir != "." && dir != "/"; dir = path.Dir(dir) {
+		if s := seasonsIn(path.Base(dir)); len(s) == 1 {
+			return s[0], true
+		}
+	}
+	return 0, false
+}
+
+// readNumbering takes the numbering from the video files' names. The title is
+// used only for what they leave open: the season of files named "E01", and
+// the season when no file carries any token (or there is no file list).
+func readNumbering(videos []string, title string) (Numbering, error) {
+	titleSeasons := seasonsIn(title)
+	episodes := map[int][]int{} // season → episodes
+	for _, file := range videos {
+		name := strings.TrimSuffix(path.Base(file), path.Ext(file))
+		if m := seasonEpisodeRe.FindStringSubmatch(name); m != nil {
+			season := number(m[1])
+			episodes[season] = append(episodes[season], number(m[2]))
+			for _, more := range moreEpisodesRe.FindAllStringSubmatch(m[3], -1) {
+				episodes[season] = append(episodes[season], number(more[1]))
+			}
+			continue
+		}
+		if m := crossRe.FindStringSubmatch(name); m != nil {
+			episodes[number(m[1])] = append(episodes[number(m[1])], number(m[2]))
+			continue
+		}
+		m := episodeRe.FindStringSubmatch(name)
+		if m == nil {
+			continue // an extra, or a name Sonarr cannot read either
+		}
+		season, ok := folderSeason(file)
+		if !ok && len(titleSeasons) == 1 {
+			season, ok = titleSeasons[0], true
+		}
+		if !ok {
+			return Numbering{}, ErrNoNumbering
+		}
+		episodes[season] = append(episodes[season], number(m[1]))
+	}
+	if len(episodes) > 1 {
+		delete(episodes, 0) // specials that come with a regular season
+	}
+
+	switch len(episodes) {
+	case 0:
+		return wholeSeasons(titleSeasons)
+	case 1:
+		for season, list := range episodes {
+			return Numbering{
+				FirstSeason: season, LastSeason: season,
+				FirstEpisode: slices.Min(list), LastEpisode: slices.Max(list),
+			}.checked()
+		}
+	}
+	seasons := make([]int, 0, len(episodes))
+	for season := range episodes {
+		seasons = append(seasons, season)
+	}
+	slices.Sort(seasons)
+	return wholeSeasons(seasons)
+}
+
+// checked refuses an "episode 0 only" range, which would read as a season.
+func (n Numbering) checked() (Numbering, error) {
+	if n.LastEpisode == 0 {
+		return Numbering{}, ErrNoNumbering
+	}
+	return n, nil
+}
+
+// wholeSeasons accepts one season or a run without gaps: a title can only say
+// "S01-S03", which would claim a season the torrent does not have.
+func wholeSeasons(seasons []int) (Numbering, error) {
+	if len(seasons) == 0 || seasons[len(seasons)-1]-seasons[0] != len(seasons)-1 {
+		return Numbering{}, ErrNoNumbering
+	}
+	return Numbering{FirstSeason: seasons[0], LastSeason: seasons[len(seasons)-1]}, nil
+}
