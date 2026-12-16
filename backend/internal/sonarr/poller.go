@@ -77,6 +77,8 @@ type Poller struct {
 	links linksStore
 	// backfill is the state of linkOlderTopics between ticks.
 	backfill backfillState
+	// linkBudget is the linkBudget constant; a field so tests can spend it.
+	linkBudget time.Duration
 
 	// newClient is injectable so tests can point at an httptest server.
 	newClient func(baseURL, apiKey string) *Client
@@ -91,13 +93,14 @@ type settingsReader interface {
 // New constructs a Poller.
 func New(log zerolog.Logger, master *crypto.MasterKey, instances instancesStore, admin adminResolver, topicsStore topicsStore, creds trackercreds.Store, settings settingsReader, httpTimeout time.Duration) *Poller {
 	return &Poller{
-		log:       log.With().Str("component", "sonarr-poller").Logger(),
-		master:    master,
-		instances: instances,
-		admin:     admin,
-		topics:    topicsStore,
-		creds:     creds,
-		settings:  settings,
+		log:        log.With().Str("component", "sonarr-poller").Logger(),
+		master:     master,
+		instances:  instances,
+		admin:      admin,
+		topics:     topicsStore,
+		creds:      creds,
+		settings:   settings,
+		linkBudget: linkBudget,
 		newClient: func(baseURL, apiKey string) *Client {
 			return NewClient(baseURL, apiKey, httpTimeout)
 		},

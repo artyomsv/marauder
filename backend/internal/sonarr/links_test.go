@@ -444,19 +444,27 @@ func TestPoller_LinkOlderTopics_AlwaysFinishesOneTopic(t *testing.T) {
 	}
 }
 
-// An instance whose turn comes after the budget is spent still gets a lookup,
-// so a slow instance before it cannot starve it.
-func TestPoller_RevalidateLinks_OutOfTimeStillLooksUpOne(t *testing.T) {
-	srv, hits := seriesServer(t, http.StatusOK, []Series{*testSeries(42, 700, "TEST Show")})
-	inst := baseInstance(srv.URL, uuid.New())
+// With the budget already spent, every instance still gets one lookup, so a
+// slow instance cannot starve the ones after it, and none gets more than one.
+func TestPoller_MaintainLinks_SpentBudgetStillServesEveryInstance(t *testing.T) {
 	links := &fakeLinks{rows: map[uuid.UUID]*domain.SonarrLink{}}
-	for range 3 {
-		id := uuid.New()
-		links.rows[id] = &domain.SonarrLink{TopicID: id, InstanceID: inst.ID, Series: domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show"}}
+	var answered []domain.SonarrInstance
+	var counters []*int32
+	for range 2 {
+		srv, hits := seriesServer(t, http.StatusOK, []Series{*testSeries(42, 700, "TEST Show")})
+		inst := baseInstance(srv.URL, uuid.New())
+		for range 3 {
+			id := uuid.New()
+			links.rows[id] = &domain.SonarrLink{TopicID: id, InstanceID: inst.ID, Series: domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show"}}
+		}
+		answered, counters = append(answered, inst), append(counters, hits)
 	}
 	p := newTestPoller(&fakeInstances{}, fakeAdmin{}, &fakeTopics{}).WithLinks(links)
-	p.revalidateLinks(context.Background(), inst, NewClient(srv.URL, "k", 5*time.Second), time.Now().Add(-time.Second))
-	if got := atomic.LoadInt32(hits); got != 1 {
-		t.Errorf("lookups = %d, want 1", got)
+	p.linkBudget = -time.Second
+	p.maintainLinks(context.Background(), answered, answered, time.Now())
+	for i, hits := range counters {
+		if got := atomic.LoadInt32(hits); got != 1 {
+			t.Errorf("instance %d: %d lookups, want 1", i, got)
+		}
 	}
 }
