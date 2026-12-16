@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-16
+
 ### Added
 
 - **Updated torrents can get a name Sonarr can read.** A tracker update has a
