@@ -29,9 +29,12 @@ const (
 	// backfillRetry is the pause after a Sonarr error during the backfill, so
 	// an unreachable instance does not cost a timeout on every tick.
 	backfillRetry = 15 * time.Minute
-	// linkBudget bounds the time one tick spends on revalidation, and again on
-	// the backfill. Both run on the poll loop's goroutine, where a slow Sonarr
-	// would otherwise hold back new grabs of every instance.
+	// linkBudget is how long one tick keeps starting new lookups for
+	// revalidation, and again for the backfill. Both run on the poll loop's
+	// goroutine, where a slow Sonarr would otherwise hold back new grabs of
+	// every instance. A started lookup is never cut off: a topic whose lookup
+	// takes longer than the budget would otherwise fail the same way forever
+	// and block the topics behind it.
 	linkBudget = 15 * time.Second
 )
 
@@ -147,32 +150,35 @@ func (p *Poller) refreshLink(ctx context.Context, link *domain.SonarrLink, serie
 
 // maintainLinks runs the link upkeep of one tick after all polls are done.
 // answered holds the instances that were polled successfully in this tick.
-// Both steps store their progress link by link, so work cut off by the budget
+// Both steps store their progress link by link, so what the budget leaves over
 // continues on a later tick.
 func (p *Poller) maintainLinks(ctx context.Context, enabled, answered []domain.SonarrInstance, now time.Time) {
 	if p.links == nil {
 		return
 	}
-	revalidateCtx, cancel := context.WithTimeout(ctx, linkBudget)
-	defer cancel()
-	for _, inst := range answered {
-		p.revalidateLinks(revalidateCtx, inst, p.newClient(inst.URL, inst.APIKey))
+	stopAt := time.Now().Add(linkBudget)
+	for i, inst := range answered {
+		if i > 0 && time.Now().After(stopAt) {
+			break
+		}
+		p.revalidateLinks(ctx, inst, p.newClient(inst.URL, inst.APIKey), stopAt)
 	}
-	backfillCtx, cancelBackfill := context.WithTimeout(ctx, linkBudget)
-	defer cancelBackfill()
-	p.linkOlderTopics(backfillCtx, enabled, now)
+	p.linkOlderTopics(ctx, enabled, now, time.Now().Add(linkBudget))
 }
 
 // revalidateLinks looks up the series of links not checked for linkMaxAge. A
 // series that is gone keeps its link: it may be added again, and the TVDB id
 // finds it then.
-func (p *Poller) revalidateLinks(ctx context.Context, inst domain.SonarrInstance, client *Client) {
+func (p *Poller) revalidateLinks(ctx context.Context, inst domain.SonarrInstance, client *Client, stopAt time.Time) {
 	stale, err := p.links.ListStale(ctx, inst.ID, time.Now().Add(-linkMaxAge), linkBatch)
 	if err != nil {
 		p.log.Warn().Err(err).Str("instance", inst.Name).Msg("list sonarr links failed")
 		return
 	}
-	for _, link := range stale {
+	for i, link := range stale {
+		if i > 0 && time.Now().After(stopAt) {
+			return
+		}
 		found, err := client.SeriesByTVDBID(ctx, link.Series.TVDBID)
 		if err != nil {
 			p.log.Warn().Err(err).Str("instance", inst.Name).Msg("revalidate sonarr links failed")
@@ -195,7 +201,7 @@ func (p *Poller) revalidateLinks(ctx context.Context, inst domain.SonarrInstance
 // from before links existed, and topics whose link could not be stored. The
 // grabbed infohash is looked up in every enabled instance with the same owner,
 // and the topic is linked only when exactly one series answers.
-func (p *Poller) linkOlderTopics(ctx context.Context, instances []domain.SonarrInstance, now time.Time) {
+func (p *Poller) linkOlderTopics(ctx context.Context, instances []domain.SonarrInstance, now, stopAt time.Time) {
 	if len(instances) == 0 || now.Before(p.backfill.notBefore) {
 		return
 	}
@@ -212,7 +218,10 @@ func (p *Poller) linkOlderTopics(ctx context.Context, instances []domain.SonarrI
 		p.log.Warn().Err(err).Msg("list topics without a sonarr link failed")
 		return
 	}
-	for _, topic := range unlinked {
+	for i, topic := range unlinked {
+		if i > 0 && time.Now().After(stopAt) {
+			return
+		}
 		link, matches, err := p.findGrabbedSeries(ctx, instances, topic)
 		if err != nil {
 			// Without every instance's answer "exactly one" is not proven.

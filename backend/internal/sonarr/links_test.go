@@ -239,7 +239,7 @@ func TestPoller_RevalidateLinks(t *testing.T) {
 				id: {TopicID: id, InstanceID: inst.ID, Series: old, ValidatedAt: time.Now().Add(-tc.age)},
 			}}
 			p := newTestPoller(&fakeInstances{}, fakeAdmin{}, &fakeTopics{}).WithLinks(links)
-			p.revalidateLinks(context.Background(), inst, NewClient(srv.URL, "k", 5*time.Second))
+			p.revalidateLinks(context.Background(), inst, NewClient(srv.URL, "k", 5*time.Second), time.Now().Add(linkBudget))
 			if got := links.rows[id].Series; got != tc.want {
 				t.Errorf("series = %+v, want %+v", got, tc.want)
 			}
@@ -304,8 +304,8 @@ func TestPoller_LinkOlderTopics(t *testing.T) {
 			links := &fakeLinks{unlinked: []repo.UnlinkedSonarrTopic{{TopicID: id, UserID: tc.owner, Infohash: "abc", GrabbedTitle: "TEST grab"}}}
 			p := newTestPoller(&fakeInstances{}, fakeAdmin{}, &fakeTopics{}).WithLinks(links)
 			now := time.Now()
-			p.linkOlderTopics(context.Background(), instances, now)
-			p.linkOlderTopics(context.Background(), instances, now.Add(minPollInterval))
+			p.linkOlderTopics(context.Background(), instances, now, time.Now().Add(linkBudget))
+			p.linkOlderTopics(context.Background(), instances, now.Add(minPollInterval), time.Now().Add(linkBudget))
 
 			if _, ok := links.rows[id]; ok != tc.linked {
 				t.Errorf("linked = %v, want %v", ok, tc.linked)
@@ -332,11 +332,11 @@ func TestPoller_LinkOlderTopics_NewInstanceStartsOver(t *testing.T) {
 	links := &fakeLinks{unlinked: []repo.UnlinkedSonarrTopic{{TopicID: id, UserID: owner, Infohash: "abc"}}}
 	p := newTestPoller(&fakeInstances{}, fakeAdmin{}, &fakeTopics{}).WithLinks(links)
 
-	p.linkOlderTopics(context.Background(), []domain.SonarrInstance{first}, time.Now())
+	p.linkOlderTopics(context.Background(), []domain.SonarrInstance{first}, time.Now(), time.Now().Add(linkBudget))
 	if len(links.rows) != 0 {
 		t.Fatal("linked without a grab")
 	}
-	p.linkOlderTopics(context.Background(), []domain.SonarrInstance{first, second}, time.Now())
+	p.linkOlderTopics(context.Background(), []domain.SonarrInstance{first, second}, time.Now(), time.Now().Add(linkBudget))
 	if links.rows[id] == nil || links.rows[id].InstanceID != second.ID {
 		t.Errorf("link = %+v, want the new instance", links.rows[id])
 	}
@@ -359,7 +359,7 @@ func TestPoller_LinkOlderTopics_UnknownOwnerDecidesNothing(t *testing.T) {
 	p := newTestPoller(&fakeInstances{}, failingAdmin{}, &fakeTopics{}).WithLinks(links)
 
 	now := time.Now()
-	p.linkOlderTopics(context.Background(), []domain.SonarrInstance{known, ownerless}, now)
+	p.linkOlderTopics(context.Background(), []domain.SonarrInstance{known, ownerless}, now, time.Now().Add(linkBudget))
 	if len(links.rows) != 0 || len(p.backfill.decided) != 0 || !p.backfill.notBefore.After(now) {
 		t.Errorf("links=%v decided=%v notBefore=%v, want nothing decided and a retry", links.rows, p.backfill.decided, p.backfill.notBefore)
 	}
@@ -422,5 +422,24 @@ func TestClient_GrabsByDownloadID_ReadsEveryPage(t *testing.T) {
 	}
 	if len(got) != 2 || !slices.Equal(pages, []string{"1", "2"}) {
 		t.Errorf("got %d grabs from pages %v, want 2 from 1 and 2", len(got), pages)
+	}
+}
+
+// Even with no time left, each call finishes one topic, so a Sonarr slower
+// than the budget still gets every topic linked in the end.
+func TestPoller_LinkOlderTopics_AlwaysFinishesOneTopic(t *testing.T) {
+	owner := uuid.New()
+	srv, _ := grabsServer(t, http.StatusOK, HistoryRecord{EventType: "grabbed", DownloadID: "ABC", Series: testSeries(7, 700, "TEST Show")})
+	links := &fakeLinks{}
+	for range 2 {
+		links.unlinked = append(links.unlinked, repo.UnlinkedSonarrTopic{TopicID: uuid.New(), UserID: owner, Infohash: "abc"})
+	}
+	p := newTestPoller(&fakeInstances{}, fakeAdmin{}, &fakeTopics{}).WithLinks(links)
+	outOfTime := time.Now().Add(-time.Second)
+	for want := 1; want <= 2; want++ {
+		p.linkOlderTopics(context.Background(), []domain.SonarrInstance{baseInstance(srv.URL, owner)}, time.Now(), outOfTime)
+		if len(links.rows) != want {
+			t.Fatalf("after call %d: %d topics linked, want %d", want, len(links.rows), want)
+		}
 	}
 }
