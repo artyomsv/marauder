@@ -47,7 +47,7 @@ func testLink() *domain.SonarrLink {
 
 func linkRow(l *domain.SonarrLink) []any {
 	return []any{l.TopicID, l.InstanceID, l.Series.ID, l.Series.TVDBID, l.Series.Title,
-		l.Series.Year, l.Series.Type, l.GrabbedTitle, l.GrabbedDownloadID, l.ValidatedAt}
+		l.Series.Year, l.Series.Type, l.GrabbedTitle, l.GrabbedDownloadID, l.NormalizeTitle, l.ValidatedAt}
 }
 
 func TestSonarrLinks_Create_ReportsWhetherARowWasWritten(t *testing.T) {
@@ -86,8 +86,8 @@ func TestSonarrLinks_Get_NotFoundMapped(t *testing.T) {
 // A nil exclude list must not reach Postgres as NULL: `id = ANY(NULL)` would
 // filter out every row.
 func TestSonarrLinks_ListUnlinked_NilExcludeIsEmpty(t *testing.T) {
-	want := UnlinkedSonarrTopic{TopicID: uuid.New(), UserID: uuid.New(), Infohash: "abc", GrabbedTitle: "TEST grab"}
-	fp := &fakeLinksPool{fakeSonarrPool: fakeSonarrPool{rows: [][]any{{want.TopicID, want.UserID, want.Infohash, want.GrabbedTitle}}}}
+	want := UnlinkedSonarrTopic{TopicID: uuid.New(), UserID: uuid.New(), Infohash: "abc", GrabbedTitle: "TEST grab", NormalizeTitle: true}
+	fp := &fakeLinksPool{fakeSonarrPool: fakeSonarrPool{rows: [][]any{{want.TopicID, want.UserID, want.Infohash, want.GrabbedTitle, want.NormalizeTitle}}}}
 	got, err := (&SonarrLinks{pool: fp}).ListUnlinked(context.Background(), nil, 5)
 	if err != nil || len(got) != 1 || got[0] != want {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
@@ -108,18 +108,28 @@ func TestSonarrLinks_RefreshSeries_IsGuardedByIdentity(t *testing.T) {
 	}
 }
 
+func TestSonarrLinks_SetNormalizeTitle_NoRowIsNotFound(t *testing.T) {
+	for tag, want := range map[string]error{"UPDATE 1": nil, "UPDATE 0": ErrNotFound} {
+		r := &SonarrLinks{pool: &fakeLinksPool{tag: tag}}
+		if err := r.SetNormalizeTitle(context.Background(), uuid.New(), uuid.New(), true); !errors.Is(err, want) {
+			t.Errorf("%s: err = %v, want %v", tag, err, want)
+		}
+	}
+}
+
 func TestSonarrLinks_ErrorsAreReturned(t *testing.T) {
 	ctx, down := context.Background(), errors.New("db down")
 	r := &SonarrLinks{pool: &fakeLinksPool{err: down, fakeSonarrPool: fakeSonarrPool{queryRowErr: down}}}
 	id := uuid.New()
 	calls := map[string]func() error{
-		"Create":        func() error { _, err := r.Create(ctx, testLink()); return err },
-		"Get":           func() error { _, err := r.Get(ctx, id); return err },
-		"ListForUser":   func() error { _, err := r.ListForUser(ctx, id); return err },
-		"ListStale":     func() error { _, err := r.ListStale(ctx, id, time.Now(), 1); return err },
-		"ListUnlinked":  func() error { _, err := r.ListUnlinked(ctx, nil, 1); return err },
-		"RefreshSeries": func() error { return r.RefreshSeries(ctx, id, id, domain.SonarrSeries{}) },
-		"MarkValidated": func() error { return r.MarkValidated(ctx, id) },
+		"Create":            func() error { _, err := r.Create(ctx, testLink()); return err },
+		"Get":               func() error { _, err := r.Get(ctx, id); return err },
+		"ListForUser":       func() error { _, err := r.ListForUser(ctx, id); return err },
+		"ListStale":         func() error { _, err := r.ListStale(ctx, id, time.Now(), 1); return err },
+		"ListUnlinked":      func() error { _, err := r.ListUnlinked(ctx, nil, 1); return err },
+		"RefreshSeries":     func() error { return r.RefreshSeries(ctx, id, id, domain.SonarrSeries{}) },
+		"SetNormalizeTitle": func() error { return r.SetNormalizeTitle(ctx, id, id, true) },
+		"MarkValidated":     func() error { return r.MarkValidated(ctx, id) },
 	}
 	for name, call := range calls {
 		if err := call(); !errors.Is(err, down) {

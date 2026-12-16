@@ -56,6 +56,7 @@ type instanceView struct {
 	DefaultReplaceOnUpdate   *bool    `json:"default_replace_on_update"`
 	DefaultReplaceDeleteData *bool    `json:"default_replace_delete_data"`
 	UpdateExisting           bool     `json:"update_existing"`
+	DefaultNormalizeTitle    bool     `json:"default_normalize_title"`
 	LastSeenAt               *string  `json:"last_seen_at"`
 	CreatedAt                string   `json:"created_at"`
 	UpdatedAt                string   `json:"updated_at"`
@@ -74,6 +75,7 @@ type instanceReq struct {
 	DefaultReplaceOnUpdate   *bool    `json:"default_replace_on_update"`
 	DefaultReplaceDeleteData *bool    `json:"default_replace_delete_data"`
 	UpdateExisting           bool     `json:"update_existing"`
+	DefaultNormalizeTitle    bool     `json:"default_normalize_title"`
 }
 
 type testSonarrReq struct {
@@ -273,6 +275,7 @@ func (h *Sonarr) decodeInstance(r *http.Request) (domain.SonarrInstance, *proble
 		DefaultReplaceOnUpdate:   req.DefaultReplaceOnUpdate,
 		DefaultReplaceDeleteData: req.DefaultReplaceDeleteData,
 		UpdateExisting:           req.UpdateExisting,
+		DefaultNormalizeTitle:    req.DefaultNormalizeTitle,
 	}, nil
 }
 
@@ -297,6 +300,7 @@ func toInstanceView(c *domain.SonarrInstance) instanceView {
 		DefaultReplaceOnUpdate:   c.DefaultReplaceOnUpdate,
 		DefaultReplaceDeleteData: c.DefaultReplaceDeleteData,
 		UpdateExisting:           c.UpdateExisting,
+		DefaultNormalizeTitle:    c.DefaultNormalizeTitle,
 		CreatedAt:                c.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:                c.UpdatedAt.UTC().Format(time.RFC3339),
 	}

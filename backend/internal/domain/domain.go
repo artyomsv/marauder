@@ -292,6 +292,9 @@ type AddOptions struct {
 	DownloadDir string
 	Category    string
 	Paused      bool
+	// Title is the name the client shows for the torrent, "" for the
+	// torrent's own. Only clients with registry.WithTitle honour it.
+	Title string
 }
 
 // TorrentFile is one file of a .torrent's content as Marauder stores it per
@@ -357,10 +360,13 @@ type SonarrInstance struct {
 	DefaultReplaceOnUpdate   *bool
 	DefaultReplaceDeleteData *bool
 	UpdateExisting           bool
-	OwnerUserID              *uuid.UUID
-	LastSeenAt               *time.Time // history-poll cursor
-	CreatedAt                time.Time
-	UpdatedAt                time.Time
+	// DefaultNormalizeTitle is SonarrLink.NormalizeTitle for the topics this
+	// instance creates; existing topics keep theirs.
+	DefaultNormalizeTitle bool
+	OwnerUserID           *uuid.UUID
+	LastSeenAt            *time.Time // history-poll cursor
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
 }
 
 // SonarrSeries is a series as one Sonarr instance knows it. ID is local to the
@@ -384,6 +390,8 @@ type SonarrLink struct {
 	// GrabbedTitle and GrabbedDownloadID identify the grab the link came from.
 	GrabbedTitle      string
 	GrabbedDownloadID string
+	// NormalizeTitle gives the topic's torrents a name Sonarr can match.
+	NormalizeTitle bool
 	// ValidatedAt is when the series was last looked up in Sonarr.
 	ValidatedAt time.Time
 }

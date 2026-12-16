@@ -158,6 +158,8 @@ type Scheduler struct {
 	emit       emitter       // nil-safe; publishes typed lifecycle events
 	domains    domainRotator // nil-safe; reports network-class failures for mirror rotation
 
+	titler releaseTitler // nil-safe; names deliveries for Sonarr
+
 	// Test seams (default to registry.GetTracker / registry.GetClient).
 	lookupTracker trackerLookupFn
 	lookupClient  clientLookupFn
@@ -955,6 +957,12 @@ func (s *Scheduler) downloadAllPending(ctx context.Context, log zerolog.Logger, 
 		maxPerTick = 25
 	}
 
+	// A feed tracker's title names the newest item, not this topic.
+	trackerTitle := check.DisplayName
+	if reportsFeedTitles(tr) {
+		trackerTitle = ""
+	}
+
 	var i int
 	for i = 0; i < maxPerTick; i++ {
 		// The human label for the episode about to be downloaded. The
@@ -987,7 +995,7 @@ func (s *Scheduler) downloadAllPending(ctx context.Context, log zerolog.Logger, 
 			return delivered, deliveredHashes, note, derr
 		}
 
-		n, err := s.submitToClient(ctx, log, t, payload, label, episodic)
+		n, err := s.submitToClient(ctx, log, t, payload, label, trackerTitle, episodic)
 		if err != nil {
 			if errors.Is(err, repo.ErrStaleCheckResult) {
 				// The pre-submit guard refused: the topic's check state changed
@@ -1077,7 +1085,7 @@ func isNoPendingError(err error) bool {
 	return errors.Is(err, registry.ErrNoPendingEpisodes)
 }
 
-func (s *Scheduler) submitToClient(ctx context.Context, log zerolog.Logger, t *domain.Topic, payload *domain.Payload, label string, episodic bool) (string, error) {
+func (s *Scheduler) submitToClient(ctx context.Context, log zerolog.Logger, t *domain.Topic, payload *domain.Payload, label, trackerTitle string, episodic bool) (string, error) {
 	if t.ClientID == nil {
 		// No explicit client — fall back to the user's default client,
 		// if any.
@@ -1085,7 +1093,7 @@ func (s *Scheduler) submitToClient(ctx context.Context, log zerolog.Logger, t *d
 		if err != nil {
 			return "", errors.New("no client configured for this topic and no default client")
 		}
-		return s.sendViaClient(ctx, log, def, t, payload, label, episodic)
+		return s.sendViaClient(ctx, log, def, t, payload, label, trackerTitle, episodic)
 	}
 	cfg, err := s.clients.GetByID(ctx, *t.ClientID, t.UserID)
 	if err != nil {
@@ -1097,10 +1105,10 @@ func (s *Scheduler) submitToClient(ctx context.Context, log zerolog.Logger, t *d
 		// effect even while the DB that would record it is down.
 		return "", fmt.Errorf("%w: load client: %w", errStatePersist, err)
 	}
-	return s.sendViaClient(ctx, log, cfg, t, payload, label, episodic)
+	return s.sendViaClient(ctx, log, cfg, t, payload, label, trackerTitle, episodic)
 }
 
-func (s *Scheduler) sendViaClient(ctx context.Context, log zerolog.Logger, cfg *domain.Client, t *domain.Topic, payload *domain.Payload, label string, episodic bool) (string, error) {
+func (s *Scheduler) sendViaClient(ctx context.Context, log zerolog.Logger, cfg *domain.Client, t *domain.Topic, payload *domain.Payload, label, trackerTitle string, episodic bool) (string, error) {
 	clientPlugin := s.lookupClient(cfg.ClientName)
 	if clientPlugin == nil {
 		metrics.ClientSubmitTotal.WithLabelValues(cfg.ClientName, "no_plugin").Inc()
@@ -1113,6 +1121,7 @@ func (s *Scheduler) sendViaClient(ctx context.Context, log zerolog.Logger, cfg *
 	}
 	plan := s.planDelivery(ctx, log, t, episodic, clientPlugin, payload)
 	plan.folder = s.planFolderName(ctx, log, t, episodic, cfg, rawConfig, clientPlugin, payload, plan.files)
+	title, titleNote := s.planTitle(ctx, log, t, trackerTitle, clientPlugin, payload, plan)
 	// Last check before the irreversible step. Handing a payload to the client
 	// is the one thing in this tick that a reset cannot undo afterwards: the
 	// reset removes exactly the torrents its delivery snapshot listed, so a
@@ -1138,6 +1147,7 @@ func (s *Scheduler) sendViaClient(ctx context.Context, log zerolog.Logger, cfg *
 		DownloadDir: t.DownloadDir,
 		Category:    t.Category,
 		Paused:      plan.addPaused(),
+		Title:       title,
 	}); err != nil {
 		metrics.ClientSubmitTotal.WithLabelValues(cfg.ClientName, "error").Inc()
 		// The one failure on the whole submit path that genuinely means "the
@@ -1160,7 +1170,7 @@ func (s *Scheduler) sendViaClient(ctx context.Context, log zerolog.Logger, cfg *
 	// with itself. A delivery with a file selection is recorded without its
 	// file list, which finishDelivery stores only once the selection succeeds.
 	s.recordDelivery(ctx, log, t, cfg, payload, label, plan.filesAtRecord())
-	return s.finishDelivery(ctx, log, t, cfg.ClientName, rawConfig, plan), nil
+	return joinNotes(s.finishDelivery(ctx, log, t, cfg.ClientName, rawConfig, plan), titleNote), nil
 }
 
 // recordDelivery logs what was just pushed to a client into

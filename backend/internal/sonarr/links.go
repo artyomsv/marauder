@@ -10,6 +10,7 @@ import (
 
 	"github.com/artyomsv/marauder/backend/internal/db/repo"
 	"github.com/artyomsv/marauder/backend/internal/domain"
+	"github.com/artyomsv/marauder/backend/internal/extra"
 	"github.com/artyomsv/marauder/backend/internal/metrics"
 )
 
@@ -81,7 +82,7 @@ func (s *Series) toDomain() (domain.SonarrSeries, bool) {
 // linkGrab links a Sonarr-created topic to the series of a grab. A topic that
 // already has a link keeps it: the same series is refreshed, another series is
 // only logged.
-func (p *Poller) linkGrab(ctx context.Context, inst domain.SonarrInstance, topicID uuid.UUID, rec HistoryRecord) {
+func (p *Poller) linkGrab(ctx context.Context, inst domain.SonarrInstance, topic *domain.Topic, rec HistoryRecord) {
 	if p.links == nil {
 		return
 	}
@@ -94,14 +95,15 @@ func (p *Poller) linkGrab(ctx context.Context, inst domain.SonarrInstance, topic
 		downloadID = rec.Data.TorrentInfoHash
 	}
 	if p.createLink(ctx, &domain.SonarrLink{
-		TopicID: topicID, InstanceID: inst.ID, Series: series,
+		TopicID: topic.ID, InstanceID: inst.ID, Series: series,
 		GrabbedTitle: rec.SourceTitle, GrabbedDownloadID: downloadID,
+		NormalizeTitle: extra.String(topic.Extra, domain.TopicExtraSonarrNormalizeTitle, "") == "true",
 	}, "linked") {
 		return
 	}
 
-	log := p.log.With().Str("topic_id", topicID.String()).Str("instance", inst.Name).Logger()
-	existing, err := p.links.Get(ctx, topicID)
+	log := p.log.With().Str("topic_id", topic.ID.String()).Str("instance", inst.Name).Logger()
+	existing, err := p.links.Get(ctx, topic.ID)
 	if err != nil {
 		// Also reached when createLink failed; that was logged there.
 		log.Debug().Err(err).Msg("read sonarr link failed")
@@ -278,6 +280,7 @@ func (p *Poller) findGrabbedSeries(ctx context.Context, instances []domain.Sonar
 			link = &domain.SonarrLink{
 				TopicID: topic.TopicID, InstanceID: inst.ID, Series: series,
 				GrabbedTitle: topic.GrabbedTitle, GrabbedDownloadID: grab.DownloadID,
+				NormalizeTitle: topic.NormalizeTitle,
 			}
 		}
 	}

@@ -52,6 +52,20 @@ func TestListClientInfos_SupportsRename(t *testing.T) {
 	}
 }
 
+type fakeTitlingClient struct{ fakeInfoClient }
+
+func (*fakeTitlingClient) TitlesOnAdd() {}
+
+func TestListClientInfos_SupportsTitle(t *testing.T) {
+	infos := listClientInfos([]registry.Client{
+		&fakeTitlingClient{fakeInfoClient{name: "titling"}},
+		&fakeInfoClient{name: "plain"},
+	})
+	if infos[0]["supports_title"] != true || infos[1]["supports_title"] != false {
+		t.Errorf("supports_title = %v, %v; want true, false", infos[0]["supports_title"], infos[1]["supports_title"])
+	}
+}
+
 func TestListClientInfos_SupportsFileSelection(t *testing.T) {
 	infos := listClientInfos([]registry.Client{
 		&fakeSelectingClient{fakeInfoClient{name: "selecting"}},

@@ -6,11 +6,12 @@ interface ClientRef {
   client_name: string;
 }
 
-type ClientCapability = "supports_file_selection" | "supports_rename";
+type ClientCapability = "supports_file_selection" | "supports_rename" | "supports_title";
 
 // Name of the receiving client when it lacks a capability, so a setting can
 // say it will not work there: file selection for the update policy
-// (issue #205), rename for the folder name (issue #225). null when the client
+// (issue #205), rename for the folder name (issue #225), title for the name
+// for Sonarr (issue #283). null when the client
 // supports it or is not known.
 export function useUnsupportedClient(
   clients: ClientRef[],

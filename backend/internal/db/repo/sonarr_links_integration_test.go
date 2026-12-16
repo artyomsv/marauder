@@ -33,6 +33,7 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 	instanceID := seedSonarrInstance(t, instances, owner)
 	topic := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{
 		"source": "sonarr", domain.TopicExtraSonarrInfoHash: "abc", domain.TopicExtraSonarrSourceTitle: "TEST grab",
+		domain.TopicExtraSonarrNormalizeTitle: "true",
 	})
 	manual := seedTopic(t, pool, owner, domain.TopicStatusActive, nil)
 	noHash := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{"source": "sonarr"})
@@ -54,9 +55,15 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 		return out
 	}
 	got := unlinked()
-	want := UnlinkedSonarrTopic{TopicID: topic.ID, UserID: owner, Infohash: "abc", GrabbedTitle: "TEST grab"}
+	want := UnlinkedSonarrTopic{TopicID: topic.ID, UserID: owner, Infohash: "abc", GrabbedTitle: "TEST grab", NormalizeTitle: true}
 	if got[topic.ID] != want {
 		t.Errorf("unlinked = %+v, want %+v", got[topic.ID], want)
+	}
+	plain := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{
+		"source": "sonarr", domain.TopicExtraSonarrInfoHash: "fed",
+	})
+	if u, ok := unlinked()[plain.ID]; !ok || u.NormalizeTitle {
+		t.Errorf("topic without a title choice = %+v, %v; want it listed with the choice off", u, ok)
 	}
 	if _, ok := got[manual.ID]; ok {
 		t.Error("a topic added by hand was offered for linking")
@@ -78,7 +85,7 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 	first := domain.SonarrLink{
 		TopicID: topic.ID, InstanceID: instanceID,
 		Series:       domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show", Year: 1970, Type: "anime"},
-		GrabbedTitle: "TEST grab", GrabbedDownloadID: "ABC",
+		GrabbedTitle: "TEST grab", GrabbedDownloadID: "ABC", NormalizeTitle: true,
 	}
 	if created, err := links.Create(ctx, &first); err != nil || !created {
 		t.Fatalf("create = %v, %v", created, err)
@@ -123,6 +130,32 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 	}
 	if len(byTopic) != 1 || byTopic[topic.ID] == nil || byTopic[topic.ID].Series != readded {
 		t.Errorf("ListForUser = %+v", byTopic)
+	}
+
+	// Only the owner changes the topic's title choice.
+	if err := links.SetNormalizeTitle(ctx, topic.ID, uuid.New(), false); !errors.Is(err, ErrNotFound) {
+		t.Errorf("another user set the title choice: %v", err)
+	}
+	if l, err := links.Get(ctx, topic.ID); err != nil || !l.NormalizeTitle {
+		t.Errorf("title choice = %+v, %v; want it unchanged", l, err)
+	}
+	if err := links.SetNormalizeTitle(ctx, topic.ID, owner, false); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := links.Get(ctx, topic.ID); err != nil || l.NormalizeTitle {
+		t.Errorf("title choice = %+v, %v; want off", l, err)
+	}
+	// The instance default starts off and round-trips.
+	inst, err := instances.Get(ctx, testMasterKey(t), instanceID)
+	if err != nil || inst.DefaultNormalizeTitle {
+		t.Fatalf("new instance = %+v, %v; want the title default off", inst, err)
+	}
+	inst.DefaultNormalizeTitle = true
+	if got, err := instances.Update(ctx, testMasterKey(t), instanceID, *inst); err != nil || !got.DefaultNormalizeTitle {
+		t.Errorf("updated instance = %+v, %v; want the title default on", got, err)
+	}
+	if l, err := links.Get(ctx, topic.ID); err != nil || l.NormalizeTitle {
+		t.Errorf("the instance default changed an existing topic: %+v, %v", l, err)
 	}
 
 	if stale, err := links.ListStale(ctx, instanceID, time.Now().Add(-time.Hour), 10); err != nil || len(stale) != 0 {

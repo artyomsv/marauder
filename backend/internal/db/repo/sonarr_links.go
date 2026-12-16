@@ -25,12 +25,14 @@ func NewSonarrLinks(pool *pgxpool.Pool) *SonarrLinks {
 }
 
 const sonarrLinkCols = `l.topic_id, l.instance_id, l.series_id, l.tvdb_id, l.series_title,
-       l.series_year, l.series_type, l.grabbed_title, l.grabbed_download_id, l.validated_at`
+       l.series_year, l.series_type, l.grabbed_title, l.grabbed_download_id,
+       l.normalize_title, l.validated_at`
 
 func scanSonarrLink(row rowScanner) (*domain.SonarrLink, error) {
 	var l domain.SonarrLink
 	if err := row.Scan(&l.TopicID, &l.InstanceID, &l.Series.ID, &l.Series.TVDBID, &l.Series.Title,
-		&l.Series.Year, &l.Series.Type, &l.GrabbedTitle, &l.GrabbedDownloadID, &l.ValidatedAt); err != nil {
+		&l.Series.Year, &l.Series.Type, &l.GrabbedTitle, &l.GrabbedDownloadID,
+		&l.NormalizeTitle, &l.ValidatedAt); err != nil {
 		return nil, err
 	}
 	return &l, nil
@@ -43,11 +45,11 @@ func (r *SonarrLinks) Create(ctx context.Context, l *domain.SonarrLink) (bool, e
 	ct, err := r.pool.Exec(ctx, `
 INSERT INTO topic_sonarr_links
     (topic_id, instance_id, series_id, tvdb_id, series_title, series_year, series_type,
-     grabbed_title, grabbed_download_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     grabbed_title, grabbed_download_id, normalize_title)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (topic_id) DO NOTHING`,
 		l.TopicID, l.InstanceID, l.Series.ID, l.Series.TVDBID, l.Series.Title, l.Series.Year,
-		l.Series.Type, l.GrabbedTitle, l.GrabbedDownloadID)
+		l.Series.Type, l.GrabbedTitle, l.GrabbedDownloadID, l.NormalizeTitle)
 	if err != nil {
 		return false, fmt.Errorf("sonarr_links: create: %w", err)
 	}
@@ -128,6 +130,23 @@ WHERE topic_id = $1 AND instance_id = $2 AND tvdb_id = $3`,
 	return nil
 }
 
+// SetNormalizeTitle stores whether the topic's torrents get a name Sonarr can
+// match. The owner is part of the statement; ErrNotFound means
+// the user has no such topic or the topic has no link.
+func (r *SonarrLinks) SetNormalizeTitle(ctx context.Context, topicID, userID uuid.UUID, on bool) error {
+	ct, err := r.pool.Exec(ctx, `
+UPDATE topic_sonarr_links l SET normalize_title = $3, updated_at = now()
+FROM topics t
+WHERE l.topic_id = $1 AND t.id = l.topic_id AND t.user_id = $2`, topicID, userID, on)
+	if err != nil {
+		return fmt.Errorf("sonarr_links: set normalize title: %w", err)
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // MarkValidated records that a link was looked at without changing it.
 func (r *SonarrLinks) MarkValidated(ctx context.Context, topicID uuid.UUID) error {
 	if _, err := r.pool.Exec(ctx,
@@ -144,6 +163,8 @@ type UnlinkedSonarrTopic struct {
 	UserID       uuid.UUID
 	Infohash     string
 	GrabbedTitle string
+	// NormalizeTitle is the title choice the topic was created with.
+	NormalizeTitle bool
 }
 
 // ListUnlinked returns Sonarr-created topics that have no link but remember a
@@ -156,7 +177,8 @@ func (r *SonarrLinks) ListUnlinked(ctx context.Context, exclude []uuid.UUID, lim
 	}
 	rows, err := r.pool.Query(ctx, `
 SELECT t.id, t.user_id, t.extra->>'`+domain.TopicExtraSonarrInfoHash+`',
-       COALESCE(t.extra->>'`+domain.TopicExtraSonarrSourceTitle+`', '')
+       COALESCE(t.extra->>'`+domain.TopicExtraSonarrSourceTitle+`', ''),
+       COALESCE(t.extra->>'`+domain.TopicExtraSonarrNormalizeTitle+`', '') = 'true'
 FROM topics t
 WHERE t.extra->>'source' = 'sonarr'
   AND COALESCE(t.extra->>'`+domain.TopicExtraSonarrInfoHash+`', '') <> ''
@@ -172,7 +194,7 @@ LIMIT $2`, exclude, limit)
 	var out []UnlinkedSonarrTopic
 	for rows.Next() {
 		var t UnlinkedSonarrTopic
-		if serr := rows.Scan(&t.TopicID, &t.UserID, &t.Infohash, &t.GrabbedTitle); serr != nil {
+		if serr := rows.Scan(&t.TopicID, &t.UserID, &t.Infohash, &t.GrabbedTitle, &t.NormalizeTitle); serr != nil {
 			return nil, fmt.Errorf("sonarr_links: scan unlinked: %w", serr)
 		}
 		out = append(out, t)

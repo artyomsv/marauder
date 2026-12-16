@@ -333,6 +333,16 @@ type WithRename interface {
 	DiskState(ctx context.Context, rawConfig []byte, hash string) (DiskState, error)
 }
 
+// WithTitle is an optional client capability: Add honours AddOptions.Title,
+// the name the client shows for the torrent, without touching its files. It
+// must work on the add itself: Sonarr reads the name once, so a rename
+// afterwards comes too late (artyomsv/marauder#283). Transmission has no name
+// apart from the top folder, so it does not implement this.
+type WithTitle interface {
+	Client
+	TitlesOnAdd()
+}
+
 // DiskState is what WithRename.DiskState reports: the bytes the client has on
 // disk (downloaded or found by a check) and whether the torrent is stopped.
 type DiskState struct {

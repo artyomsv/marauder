@@ -160,6 +160,10 @@ export const api = {
   updateTopic: (id: string, body: UpdateTopicBody) =>
     request<Topic>("PUT", `/topics/${id}`, body),
 
+  // The topic's settings for its linked Sonarr series. 404 without a link.
+  updateTopicSonarr: (id: string, body: { normalize_title: boolean }) =>
+    request<void>("PUT", `/topics/${id}/sonarr`, body),
+
   // Instance-wide defaults new topics are created with (GET/PUT
   // /system/settings). Readable by any signed-in user — the add-topic form
   // seeds its toggle from it; the write is admin-only.
@@ -266,6 +270,8 @@ export interface SonarrInstance {
   default_replace_on_update: boolean | null;
   default_replace_delete_data: boolean | null;
   update_existing: boolean;
+  // The name-for-Sonarr setting of topics this instance creates.
+  default_normalize_title: boolean;
   last_seen_at: string | null;
   created_at: string;
   updated_at: string;
@@ -286,6 +292,8 @@ export interface SonarrInstanceBody {
   default_replace_on_update: boolean | null;
   default_replace_delete_data: boolean | null;
   update_existing: boolean;
+  // The name-for-Sonarr setting of topics this instance creates.
+  default_normalize_title: boolean;
 }
 
 export interface SonarrTestResult {
@@ -545,6 +553,8 @@ export interface SonarrLink {
     Year: number;
     Type: string;
   };
+  // Give the topic's torrents a name Sonarr can read.
+  NormalizeTitle: boolean;
 }
 
 export type Topic = {
@@ -601,6 +611,7 @@ export type SystemInfo = {
     display_name: string;
     supports_file_selection: boolean;
     supports_rename: boolean;
+    supports_title: boolean;
   }[];
   notifiers: { name: string; display_name: string }[];
 };

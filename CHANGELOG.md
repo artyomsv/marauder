@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Updated torrents can get a name Sonarr can read.** A tracker update has a
+  new infohash, so Sonarr has to recognise it by its name, and a localized name
+  like "Сезон: 4 / Серии: 1-5 из 10" stops the import with "Series title
+  mismatch". For topics linked to a series, Marauder can now give the torrent a
+  name with the series title, the episodes from the torrent's own files, and
+  the quality, language, voice and group from the tracker. Sonarr must confirm
+  the name first; otherwise the torrent keeps its own. Files, seeding and the
+  infohash do not change. Off by default: turn it on for new topics in the
+  Sonarr instance under **Integrations**, and for an existing topic in its edit
+  card. Works with qBittorrent and Deluge.
+  (artyomsv/marauder#283, part of artyomsv/marauder#281)
+
 ## [1.31.0] - 2026-12-16
 
 ### Added

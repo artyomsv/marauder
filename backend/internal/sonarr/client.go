@@ -185,6 +185,30 @@ func (c *Client) SeriesByTVDBID(ctx context.Context, tvdbID int) (*Series, error
 	return nil, nil
 }
 
+// ParseResult is what Sonarr reads in a release title.
+type ParseResult struct {
+	Series  *Series        `json:"series"`
+	Episode *ParsedEpisode `json:"parsedEpisodeInfo"`
+}
+
+// ParsedEpisode is the numbering part of a ParseResult.
+type ParsedEpisode struct {
+	SeasonNumber   int   `json:"seasonNumber"`
+	EpisodeNumbers []int `json:"episodeNumbers"`
+	FullSeason     bool  `json:"fullSeason"`
+}
+
+// Parse asks Sonarr how it reads a release title.
+func (c *Client) Parse(ctx context.Context, title string) (*ParseResult, error) {
+	q := url.Values{}
+	q.Set("title", title)
+	var out ParseResult
+	if err := c.getJSON(ctx, "/api/v3/parse", q, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) getJSON(ctx context.Context, path string, q url.Values, out any) error {
 	u := c.baseURL + path
 	if len(q) > 0 {

@@ -57,6 +57,7 @@ var (
 	_ registry.WithStatus     = (*plugin)(nil)
 	_ registry.WithCategories = (*plugin)(nil)
 	_ registry.WithRemoval    = (*plugin)(nil)
+	_ registry.WithTitle      = (*plugin)(nil)
 )
 
 func init() {
@@ -65,6 +66,9 @@ func init() {
 
 func (p *plugin) Name() string        { return "qbittorrent" }
 func (p *plugin) DisplayName() string { return "qBittorrent" }
+
+// TitlesOnAdd marks registry.WithTitle.
+func (p *plugin) TitlesOnAdd() {}
 
 func (p *plugin) ConfigSchema() map[string]any {
 	return map[string]any{
@@ -146,6 +150,10 @@ func (p *plugin) Add(ctx context.Context, rawConfig []byte, payload *domain.Payl
 		// version reads its own name and ignores the other.
 		_ = mw.WriteField("paused", "true")
 		_ = mw.WriteField("stopped", "true")
+	}
+	if opts.Title != "" {
+		// The display name only: file paths keep the torrent's own names.
+		_ = mw.WriteField("rename", opts.Title)
 	}
 	_ = mw.Close()
 
