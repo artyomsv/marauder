@@ -41,26 +41,26 @@ func (n Numbering) String() string {
 // Go's \b knows ASCII only, so every token is delimited by "not a letter or a
 // digit" in any script.
 const (
-	tokenStart = `(?i)(?:^|[^\pL\pN])`
-	tokenEnd   = `(?:$|[^\pL\pN])`
+	wordStart = `(?i)(?:^|[^\pL\pN])`
+	wordEnd   = `(?:$|[^\pL\pN])`
 )
 
 var (
 	// S04E01, S04.E01, S04E01E02, S04E01-E02, S04E01v2.
-	seasonEpisodeRe = regexp.MustCompile(tokenStart + `S(\d{1,3})[ ._-]*E(\d{1,3})((?:[ ._-]*E\d{1,3})*)(?:v\d)?` + tokenEnd)
+	seasonEpisodeRe = regexp.MustCompile(wordStart + `S(\d{1,3})[ ._-]*E(\d{1,3})((?:[ ._-]*E\d{1,3})*)(?:v\d)?` + wordEnd)
 	moreEpisodesRe  = regexp.MustCompile(`(?i)E(\d{1,3})`)
 	// 4x01. Two digits for the episode: "2x2" is a TV channel.
-	crossRe = regexp.MustCompile(tokenStart + `(\d{1,2})x(\d{2})` + tokenEnd)
+	crossRe = regexp.MustCompile(wordStart + `(\d{1,2})x(\d{2})` + wordEnd)
 	// E01 alone, which needs a season from the folder or the title.
-	episodeRe = regexp.MustCompile(tokenStart + `E(\d{1,3})(?:v\d)?` + tokenEnd)
+	episodeRe = regexp.MustCompile(wordStart + `E(\d{1,3})(?:v\d)?` + wordEnd)
 	// A season without an episode: 4 сезон, 4-й сезон, 1-3 сезоны; S04,
 	// S01-S03; Season 4, Сезон: 4, Сезон 1-3. The [s04e01-12] form gives its
 	// season. Each match is blanked out before the next pattern runs, or "4
 	// сезон: 1-5 серии" would also read as seasons 1 to 5.
 	seasonRes = []*regexp.Regexp{
-		regexp.MustCompile(tokenStart + `(\d{1,2})(?:\s*-\s*(\d{1,2}))?(?:-?(?:й|ый|ой|ий))?\s+сезоны?` + tokenEnd),
-		regexp.MustCompile(tokenStart + `S(\d{1,2})(?:\s*-\s*S(\d{1,2}))?(?:E\d{1,3})?` + tokenEnd),
-		regexp.MustCompile(tokenStart + `(?:Seasons?|Сезоны?)[ :.№_]*(\d{1,2})(?:\s*-\s*(\d{1,2}))?` + tokenEnd),
+		regexp.MustCompile(wordStart + `(\d{1,2})(?:\s*-\s*(\d{1,2}))?(?:-?(?:й|ый|ой|ий))?\s+сезоны?` + wordEnd),
+		regexp.MustCompile(wordStart + `S(\d{1,2})(?:\s*-\s*S(\d{1,2}))?(?:E\d{1,3})?` + wordEnd),
+		regexp.MustCompile(wordStart + `(?:Seasons?|Сезоны?)[ :.№_]*(\d{1,2})(?:\s*-\s*(\d{1,2}))?` + wordEnd),
 	}
 )
 
@@ -93,14 +93,14 @@ func seasonsIn(text string) []int {
 				break
 			}
 			first := number(text[m[2]:m[3]])
-			last, end := first, m[3]
+			last := first
 			if m[4] >= 0 {
-				last, end = number(text[m[4]:m[5]]), m[5]
+				last = number(text[m[4]:m[5]])
 			}
 			for s := first; s <= last; s++ {
 				out = append(out, s)
 			}
-			text = text[:m[2]] + strings.Repeat(" ", end-m[2]) + text[end:]
+			text = text[:m[0]] + strings.Repeat(" ", m[1]-m[0]) + text[m[1]:]
 		}
 	}
 	slices.Sort(out)

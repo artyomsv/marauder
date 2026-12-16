@@ -20,7 +20,7 @@ type rule struct {
 }
 
 func token(pattern, out string) rule {
-	return rule{regexp.MustCompile(tokenStart + `(` + pattern + `)` + tokenEnd), out}
+	return rule{regexp.MustCompile(wordStart + `(` + pattern + `)` + wordEnd), out}
 }
 
 func exactToken(pattern, out string) rule {
@@ -107,7 +107,7 @@ var (
 	}
 
 	// Subtitle languages are not audio languages: "Sub (Rus, Eng)", "Sub Rus".
-	subsRe = regexp.MustCompile(tokenStart + `(?:Subs?|Subtitles|Сабы|Субтитры|Субтитри)(?:[ .:]*(?:\([^()]*\)|\[[^\[\]]*\])|[ .:]+(?:(?:Rus|Ukr|Eng|Рус|Укр|Англ?)(?:[ ,/]+|$))+|$|[^\pL\pN])`)
+	subsRe = regexp.MustCompile(wordStart + `(?:Subs?|Subtitles|Сабы|Субтитры|Субтитри)(?:[ .:]*(?:\([^()]*\)|\[[^\[\]]*\])|[ .:]+(?:(?:Rus|Ukr|Eng|Рус|Укр|Англ?)(?:[ ,/]+|$))+|$|[^\pL\pN])`)
 	// The studio in brackets right after a voice marker: "MVO (LostFilm)".
 	studioRe = regexp.MustCompile(`(?:Dub|MVO|DVO|AVO|VO)\s*[(\[]([^()\[\]]{1,80})[)\]]`)
 	// A scene-style group at the end of a name: "...H.264-NTb".
@@ -115,7 +115,7 @@ var (
 	notGroup   = []string{"dl", "rip", "avc", "hevc", "hd", "ma", "remux", "ray", "dlrip"}
 	onlyDigits = regexp.MustCompile(`^\d+$`)
 	// 01v2, the fansub spelling of a second version.
-	fileVersionRe = regexp.MustCompile(`(?i)\dv([2-9])` + tokenEnd)
+	fileVersionRe = regexp.MustCompile(`(?i)\dv([2-9])` + wordEnd)
 )
 
 // apply returns the distinct values the rules find in text, in rule order.
