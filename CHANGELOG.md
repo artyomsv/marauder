@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in a notifier that has a chosen list of events. See
   [docs/sonarr-integration.md](docs/sonarr-integration.md).
 
+### Security
+
+- **Notifications no longer carry secrets in the source link.** The address of a
+  Torznab or Newznab topic holds the indexer's API key, and a direct `.torrent`
+  link or a magnet can hold a passkey. Every notification sent them as the
+  source. Now only pages of the built-in tracker sites are sent, with nothing but
+  the topic number. If you use such topics with a notifier, consider a new API
+  key.
+
 ## [1.33.0] - 2026-12-16
 
 ### Added

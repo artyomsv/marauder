@@ -113,6 +113,17 @@ func (w *ImportWatcher) tick(ctx context.Context) {
 // answer, the state stays and the next look follows the normal schedule.
 func (w *ImportWatcher) checkInstance(ctx context.Context, inst domain.SonarrInstance, open []*domain.OpenImport) {
 	log := w.log.With().Str("instance", inst.Name).Logger()
+	results := w.askSonarr(ctx, log, inst, open)
+	// Stored and announced on the caller's context: a result is announced only
+	// by the call that stores it, so Sonarr's time limit must not end it.
+	for i, res := range results {
+		w.record(ctx, log, open[i], res)
+	}
+}
+
+// askSonarr judges the open imports in order. It returns fewer results when
+// Sonarr stops answering.
+func (w *ImportWatcher) askSonarr(ctx context.Context, log zerolog.Logger, inst domain.SonarrInstance, open []*domain.OpenImport) []importResult {
 	ctx, cancel := context.WithTimeout(ctx, importTimeout)
 	defer cancel()
 	client := NewClient(inst.URL, inst.APIKey, importTimeout)
@@ -121,8 +132,9 @@ func (w *ImportWatcher) checkInstance(ctx context.Context, inst domain.SonarrIns
 		log.Warn().Err(err).Msg("read sonarr queue failed; import results unknown")
 		metrics.SonarrImportsTotal.WithLabelValues("error").Inc()
 		w.markChecked(open)
-		return
+		return nil
 	}
+	results := make([]importResult, 0, len(open))
 	for i, d := range open {
 		entry := findQueued(queue, d.Infohash)
 		var history []HistoryRecord
@@ -134,11 +146,12 @@ func (w *ImportWatcher) checkInstance(ctx context.Context, inst domain.SonarrIns
 				// were not looked at and stay due, so a slow Sonarr cannot
 				// keep them waiting forever.
 				w.markChecked(open[i : i+1])
-				return
+				return results
 			}
 		}
-		w.record(ctx, log, d, judgeImport(d, entry, history, time.Now()))
+		results = append(results, judgeImport(d, entry, history, time.Now()))
 	}
+	return results
 }
 
 // markChecked puts deliveries back in line. It has its own context, because

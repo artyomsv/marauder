@@ -124,9 +124,16 @@ func (f *fakeImportStore) MarkImportChecked(_ context.Context, id uuid.UUID) err
 	return nil
 }
 
-type recordedEvents struct{ list []events.Event }
+type recordedEvents struct {
+	list []events.Event
+	// limited is set when an event came with a deadline of its own.
+	limited bool
+}
 
-func (r *recordedEvents) Emit(_ context.Context, ev events.Event) { r.list = append(r.list, ev) }
+func (r *recordedEvents) Emit(ctx context.Context, ev events.Event) {
+	_, r.limited = ctx.Deadline()
+	r.list = append(r.list, ev)
+}
 
 // importServer answers queue and history; status is the HTTP status.
 type importServer struct {
@@ -187,6 +194,9 @@ func TestImportWatcher_AnnouncesEachChangeOnce(t *testing.T) {
 	tick(2)
 	if got := store.open[0].Detail; got != "TEST other reason" || emitted.list[1].Type != events.ImportUpdated {
 		t.Errorf("detail %q, event %+v; want the current reason for open pages only", got, emitted.list[1])
+	}
+	if emitted.limited {
+		t.Error("the announcement runs on Sonarr's time limit and can be lost")
 	}
 	got := emitted.list[0]
 	if got.Type != events.ImportBlocked || got.Severity != "warn" || got.Title != "TEST topic" ||

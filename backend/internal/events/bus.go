@@ -7,6 +7,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/artyomsv/marauder/backend/internal/domain"
+	"github.com/artyomsv/marauder/backend/internal/plugins/registry"
 )
 
 // Event is one thing that happened, tagged with its canonical Type.
@@ -19,7 +20,9 @@ type Event struct {
 	Title      string
 	Body       string
 	Link       string
-	SourceURL  string // original tracker/topic page; empty for non-topic events
+	// SourceURL is the topic's stored URL, empty for non-topic events. It can
+	// hold an API key; notifiers get registry.PublicSourceURL of it.
+	SourceURL string
 	// AuthorComment is the release author's latest tracker comment excerpt
 	// (issue #110); set only on update-driven events when the tracker can
 	// provide one.
@@ -87,7 +90,7 @@ func (b *Bus) Emit(ctx context.Context, ev Event) {
 
 	if p.Notifiable && b.notif != nil {
 		b.notif.SendVia(ctx, ev.UserID, ev.NotifierID, string(ev.Type), domain.Message{
-			Title: ev.Title, Body: ev.Body, Link: ev.Link, SourceURL: ev.SourceURL,
+			Title: ev.Title, Body: ev.Body, Link: ev.Link, SourceURL: registry.PublicSourceURL(ev.SourceURL),
 			AuthorComment: ev.AuthorComment,
 			Event:         string(ev.Type), Severity: ev.Severity,
 		})
