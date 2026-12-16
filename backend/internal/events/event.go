@@ -18,6 +18,8 @@ const (
 	DownloadSubmitted Type = "download.submitted"
 	DownloadProgress  Type = "download.progress"
 	DownloadCompleted Type = "download.completed"
+	ImportCompleted   Type = "import.completed"
+	ImportBlocked     Type = "import.blocked"
 	CheckFailed       Type = "check.failed"
 	SessionExpired    Type = "session.expired"
 )
@@ -39,6 +41,8 @@ var policies = map[Type]Policy{
 	DownloadSubmitted: {Persist: true, Notifiable: true, SSE: true},
 	DownloadProgress:  {Persist: false, Notifiable: false, SSE: true},
 	DownloadCompleted: {Persist: true, Notifiable: true, SSE: true},
+	ImportCompleted:   {Persist: true, Notifiable: true, SSE: true},
+	ImportBlocked:     {Persist: true, Notifiable: true, SSE: true},
 	CheckFailed:       {Persist: true, Notifiable: true, SSE: true},
 	SessionExpired:    {Persist: true, Notifiable: true, SSE: true},
 }

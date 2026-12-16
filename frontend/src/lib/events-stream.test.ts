@@ -36,6 +36,14 @@ describe("applyEvent", () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: QK.topics });
   });
 
+  it.each(["import.completed", "import.blocked"])("refetches status and history on %s", (type) => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    applyEvent(qc, { id: 9, type, topic_id: "t1" });
+    expect(spy).toHaveBeenCalledWith({ queryKey: QK.topicStatus("t1") });
+    expect(spy).toHaveBeenCalledWith({ queryKey: QK.topicEvents("t1") });
+  });
+
   it("refetches topic status on download.completed (no infohash to patch)", () => {
     const qc = new QueryClient();
     const spy = vi.spyOn(qc, "invalidateQueries");

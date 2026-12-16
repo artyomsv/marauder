@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -64,6 +65,7 @@ type HistoryRecord struct {
 	SourceTitle string      `json:"sourceTitle"`
 	DownloadID  string      `json:"downloadId"`
 	Series      *Series     `json:"series"`
+	Episode     *Episode    `json:"episode"`
 	Data        HistoryData `json:"data"`
 
 	// ambiguousSeries is set by processRecords when the same topic was grabbed
@@ -80,6 +82,12 @@ type Series struct {
 	SeriesType string `json:"seriesType"`
 }
 
+// Episode is the numbering of one episode.
+type Episode struct {
+	SeasonNumber  int `json:"seasonNumber"`
+	EpisodeNumber int `json:"episodeNumber"`
+}
+
 // HistoryData is the nested data blob. NzbInfoURL is the tracker topic page
 // (e.g. rutracker.org/forum/viewtopic.php?t=N) — the field the integration
 // matches. Note: guid is deliberately NOT modelled — for Kinozal it is a
@@ -88,6 +96,8 @@ type HistoryData struct {
 	NzbInfoURL      string `json:"nzbInfoUrl"`
 	Indexer         string `json:"indexer"`
 	TorrentInfoHash string `json:"torrentInfoHash"`
+	// Message is the reason of a failed or ignored download.
+	Message string `json:"message"`
 }
 
 // SystemStatus fetches Sonarr's status, validating connectivity + API key.
@@ -132,40 +142,79 @@ func (c *Client) GrabHistorySince(ctx context.Context, since time.Time) ([]Histo
 	return out, nil
 }
 
-// grabsPageSize is the page size for GrabsByDownloadID. A season pack has one
-// grab record per episode, so one page is nearly always enough.
-const grabsPageSize = 1000
+// pageSize is the page size for lists that Sonarr pages. A season pack has one
+// record per episode, so one page is nearly always enough.
+const pageSize = 1000
 
-// GrabsByDownloadID returns all grab records of one download. Sonarr stores a
-// torrent's download id as the uppercase infohash and compares it exactly.
-func (c *Client) GrabsByDownloadID(ctx context.Context, infohash string) ([]HistoryRecord, error) {
-	q := url.Values{}
-	q.Set("downloadId", strings.ToUpper(infohash))
-	q.Set("eventType", "1") // grabbed
-	q.Set("includeSeries", "true")
-	q.Set("pageSize", strconv.Itoa(grabsPageSize))
-
-	var out []HistoryRecord
+// getPages reads every page of a paged list.
+func getPages[T any](ctx context.Context, c *Client, path string, q url.Values) ([]T, error) {
+	q.Set("pageSize", strconv.Itoa(pageSize))
+	var out []T
 	for page := 1; ; page++ {
 		q.Set("page", strconv.Itoa(page))
 		var body struct {
-			TotalRecords int             `json:"totalRecords"`
-			Records      []HistoryRecord `json:"records"`
+			TotalRecords int `json:"totalRecords"`
+			Records      []T `json:"records"`
 		}
-		if err := c.getJSON(ctx, "/api/v3/history", q, &body); err != nil {
+		if err := c.getJSON(ctx, path, q, &body); err != nil {
 			return nil, err
 		}
-		for _, rec := range body.Records {
-			// Both checks are repeated here: a server that ignored a filter
-			// would otherwise hand back unrelated records.
-			if rec.EventType == "grabbed" && strings.EqualFold(rec.DownloadID, infohash) {
-				out = append(out, rec)
-			}
-		}
-		if len(body.Records) == 0 || page*grabsPageSize >= body.TotalRecords {
+		out = append(out, body.Records...)
+		if len(body.Records) == 0 || page*pageSize >= body.TotalRecords {
 			return out, nil
 		}
 	}
+}
+
+// HistoryByDownloadID returns everything Sonarr recorded about one download.
+// Sonarr stores a torrent's download id as the uppercase infohash and compares
+// it exactly.
+func (c *Client) HistoryByDownloadID(ctx context.Context, infohash string) ([]HistoryRecord, error) {
+	return c.history(ctx, infohash, url.Values{"includeEpisode": {"true"}})
+}
+
+// GrabsByDownloadID returns all grab records of one download.
+func (c *Client) GrabsByDownloadID(ctx context.Context, infohash string) ([]HistoryRecord, error) {
+	records, err := c.history(ctx, infohash, url.Values{"eventType": {"1"}}) // grabbed
+	if err != nil {
+		return nil, err
+	}
+	// Repeated here: a server that ignored the filter would otherwise hand
+	// back other records.
+	return slices.DeleteFunc(records, func(r HistoryRecord) bool { return r.EventType != "grabbed" }), nil
+}
+
+func (c *Client) history(ctx context.Context, infohash string, q url.Values) ([]HistoryRecord, error) {
+	q.Set("downloadId", strings.ToUpper(infohash))
+	q.Set("includeSeries", "true")
+	records, err := getPages[HistoryRecord](ctx, c, "/api/v3/history", q)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(records, func(r HistoryRecord) bool { return !strings.EqualFold(r.DownloadID, infohash) }), nil
+}
+
+// QueueItem is one entry of Sonarr's queue. A season pack has one entry per
+// episode, and each carries the messages of the whole download.
+type QueueItem struct {
+	DownloadID            string          `json:"downloadId"`
+	TrackedDownloadStatus string          `json:"trackedDownloadStatus"`
+	TrackedDownloadState  string          `json:"trackedDownloadState"`
+	ErrorMessage          string          `json:"errorMessage"`
+	StatusMessages        []StatusMessage `json:"statusMessages"`
+}
+
+// StatusMessage is a problem with the download (no Messages) or with the file
+// named by Title.
+type StatusMessage struct {
+	Title    string   `json:"title"`
+	Messages []string `json:"messages"`
+}
+
+// Queue returns the whole queue, also downloads Sonarr cannot match to a
+// series.
+func (c *Client) Queue(ctx context.Context) ([]QueueItem, error) {
+	return getPages[QueueItem](ctx, c, "/api/v3/queue", url.Values{"includeUnknownSeriesItems": {"true"}})
 }
 
 // SeriesByTVDBID finds a series in the instance's library, nil when the

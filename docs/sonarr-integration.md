@@ -131,6 +131,33 @@ Good to know:
 The metric `marauder_scheduler_sonarr_title_total{client,result}` counts the
 outcomes.
 
+### Did Sonarr import it?
+
+A good name is not an import. For a topic with a linked series, Marauder asks
+Sonarr about each finished download and shows the answer under the topic:
+
+| Shown | Meaning |
+|---|---|
+| Waiting for Sonarr to import it | The download is complete, Sonarr has not decided yet. |
+| Sonarr imported S05E01, S05E02 to Show | Sonarr has the files in its library. It may still keep a warning, which is shown too. |
+| Sonarr did not import it: reason | Sonarr stopped, with Sonarr's own reason. |
+
+- Two new notifications, **imported by Sonarr** and **not imported by Sonarr**.
+  A notifier with a chosen list of events does not get them by itself: turn them
+  on in the notifier. Each result is sent once, also after a restart.
+- An import that you fix by hand in Sonarr is then reported as imported.
+- "Sonarr does not see this download" after an hour usually means that the topic
+  has another category than the one Sonarr watches.
+- Marauder asks every minute in the first hour after the download, then every ten
+  minutes, for seven days. It only reads. When Sonarr does not answer, nothing is
+  reported and Marauder asks again.
+- Only downloads that finish after the update are watched, and only with
+  `MARAUDER_PROGRESS_WATCHER_ENABLED` on (the default) and a client that reports
+  its progress.
+- Links in Sonarr's messages are removed, because they can hold a passkey.
+
+The metric `marauder_sonarr_imports_total{result}` counts the results.
+
 The poll is deliberately conservative:
 
 - **Go-forward on first enable** — enabling the integration stamps the cursor

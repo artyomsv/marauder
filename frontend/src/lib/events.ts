@@ -1,8 +1,10 @@
-// Canonical notifier-subscribable checkbox keys (the four UI groups).
+// Canonical notifier-subscribable checkbox keys, one per UI group.
 export const NOTIFIABLE_EVENTS = [
   "release.found",
   "download.submitted",
   "download.completed",
+  "import.completed",
+  "import.blocked",
   "check.failed",
 ] as const;
 
@@ -16,6 +18,8 @@ export const EVENT_GROUP_EVENTS: Record<NotifiableEvent, string[]> = {
   "release.found": ["release.found"],
   "download.submitted": ["download.submitted"],
   "download.completed": ["download.completed"],
+  "import.completed": ["import.completed"],
+  "import.blocked": ["import.blocked"],
   "check.failed": ["check.failed", "session.expired"],
 };
 
@@ -90,6 +94,8 @@ export const EVENT_LABELS: Record<string, string> = {
   "download.submitted": "events.download_submitted",
   "download.progress": "events.download_progress",
   "download.completed": "events.download_completed",
+  "import.completed": "events.import_completed",
+  "import.blocked": "events.import_blocked",
   "check.failed": "events.check_failed",
   "session.expired": "events.session_expired",
   // legacy aliases still present on older notifier rows

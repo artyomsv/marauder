@@ -341,6 +341,10 @@ export interface DeliveryStatus {
   delivered_at: string;
   state: string;
   percent_done: number | null;
+  // What Sonarr did with it; empty when nobody asks. The detail is the
+  // imported episodes or Sonarr's reason.
+  import_state?: "" | "pending" | "imported" | "blocked";
+  import_detail?: string;
 }
 
 // Response of GET /topics/{id}/status.

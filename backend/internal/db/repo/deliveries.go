@@ -162,7 +162,7 @@ func encodeFiles(files []domain.TorrentFile) (any, error) {
 // ListForTopic returns a topic's deliveries, newest first.
 func (r *Deliveries) ListForTopic(ctx context.Context, topicID uuid.UUID) ([]*domain.TopicDelivery, error) {
 	const q = `
-SELECT id, topic_id, infohash, label, client_id, delivered_at
+SELECT id, topic_id, infohash, label, client_id, delivered_at, import_state, import_detail
 FROM topic_deliveries
 WHERE topic_id = $1
 ORDER BY delivered_at DESC`
@@ -176,7 +176,7 @@ ORDER BY delivered_at DESC`
 		var d domain.TopicDelivery
 		var clientID *uuid.UUID
 		var deliveredAt time.Time
-		if err := rows.Scan(&d.ID, &d.TopicID, &d.Infohash, &d.Label, &clientID, &deliveredAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.TopicID, &d.Infohash, &d.Label, &clientID, &deliveredAt, &d.ImportState, &d.ImportDetail); err != nil {
 			return nil, fmt.Errorf("deliveries: scan: %w", err)
 		}
 		d.ClientID = clientID
@@ -190,8 +190,16 @@ ORDER BY delivered_at DESC`
 // was still NULL. Returns true when this call won the NULL→now() transition —
 // the caller that gets true is the one (and only one) that should fire the
 // download.completed event. Survives restarts: a completed row never fires again.
+// The same statement opens the import watch when the topic is linked to a
+// Sonarr series, so no restart can fall between the two.
 func (r *Deliveries) MarkCompleted(ctx context.Context, deliveryID uuid.UUID) (bool, error) {
-	const q = `UPDATE topic_deliveries SET completed_at = now() WHERE id = $1 AND completed_at IS NULL`
+	const q = `
+UPDATE topic_deliveries d
+SET completed_at = now(),
+    import_state = CASE WHEN EXISTS (
+        SELECT 1 FROM topic_sonarr_links l WHERE l.topic_id = d.topic_id AND NOT l.detached
+    ) THEN 'pending' ELSE d.import_state END
+WHERE d.id = $1 AND d.completed_at IS NULL`
 	ct, err := r.pool.Exec(ctx, q, deliveryID)
 	if err != nil {
 		return false, fmt.Errorf("deliveries: mark completed: %w", err)

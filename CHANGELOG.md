@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **See whether Sonarr imported a download.** For a topic with a linked series,
+  Marauder asks Sonarr about each finished download and shows the result under
+  the topic: the imported episodes, or Sonarr's reason for not importing. Two new
+  notifications, "imported by Sonarr" and "not imported by Sonarr"; turn them on
+  in a notifier that has a chosen list of events. See
+  [docs/sonarr-integration.md](docs/sonarr-integration.md).
+
 ## [1.33.0] - 2026-12-16
 
 ### Added
