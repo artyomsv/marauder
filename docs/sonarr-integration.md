@@ -39,6 +39,24 @@ It is configured at **Integrations → Sonarr** in the Marauder UI (admin only).
    delivers updated torrents — exactly like a manually-added topic. Auto-created
    topics carry a **Sonarr** badge in the Topics list.
 
+### The linked series
+
+Marauder also stores **which Sonarr series** each of these topics is for. The
+badge then reads `Sonarr: <series>`.
+
+- The link comes from Sonarr's own grab record, never from the tracker title.
+  A changed title or a new torrent does not change it.
+- If Sonarr later grabs the same topic for **another** series, Marauder keeps
+  the first link and logs a warning. A topic grabbed for two series at once gets
+  no link.
+- Topics created before this feature are linked when Sonarr's history still has
+  their grab and it names exactly one series on one instance.
+- Once a day Marauder looks the series up by its TVDB id. A series that you
+  deleted and added again is found under its new id.
+- Deleting the Sonarr instance in Marauder removes its links. The topics stay.
+
+The metric `marauder_sonarr_links_total{outcome}` counts these decisions.
+
 The poll is deliberately conservative:
 
 - **Go-forward on first enable** — enabling the integration stamps the cursor

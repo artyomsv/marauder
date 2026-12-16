@@ -1,0 +1,143 @@
+//go:build integration
+
+package repo
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/artyomsv/marauder/backend/internal/domain"
+)
+
+func seedSonarrInstance(t *testing.T, r *SonarrInstances, owner uuid.UUID) uuid.UUID {
+	t.Helper()
+	inst, err := r.Create(context.Background(), testMasterKey(t), domain.SonarrInstance{
+		Name: "TEST-links", URL: "http://sonarr.invalid:8989", OwnerUserID: &owner,
+	})
+	if err != nil {
+		t.Fatalf("seed instance: %v", err)
+	}
+	t.Cleanup(func() { _ = r.Delete(context.Background(), inst.ID) })
+	return inst.ID
+}
+
+func TestSonarrLinksLifecycle(t *testing.T) {
+	pool := integrationPool(t)
+	ctx := context.Background()
+	owner := seedUser(t, pool)
+	instances, links := NewSonarrInstances(pool), NewSonarrLinks(pool)
+	instanceID := seedSonarrInstance(t, instances, owner)
+	topic := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{
+		"source": "sonarr", domain.TopicExtraSonarrInfoHash: "abc", domain.TopicExtraSonarrSourceTitle: "TEST grab",
+	})
+	manual := seedTopic(t, pool, owner, domain.TopicStatusActive, nil)
+	noHash := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{"source": "sonarr"})
+	ambiguous := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{
+		"source": "sonarr", domain.TopicExtraSonarrInfoHash: "def", domain.TopicExtraSonarrAmbiguous: "true",
+	})
+
+	// The table is shared with other tests, so look for our own rows only.
+	unlinked := func(exclude ...uuid.UUID) map[uuid.UUID]UnlinkedSonarrTopic {
+		t.Helper()
+		list, err := links.ListUnlinked(ctx, exclude, 1000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[uuid.UUID]UnlinkedSonarrTopic{}
+		for _, u := range list {
+			out[u.TopicID] = u
+		}
+		return out
+	}
+	got := unlinked()
+	want := UnlinkedSonarrTopic{TopicID: topic.ID, UserID: owner, Infohash: "abc", GrabbedTitle: "TEST grab"}
+	if got[topic.ID] != want {
+		t.Errorf("unlinked = %+v, want %+v", got[topic.ID], want)
+	}
+	if _, ok := got[manual.ID]; ok {
+		t.Error("a topic added by hand was offered for linking")
+	}
+	if _, ok := got[noHash.ID]; ok {
+		t.Error("a topic without a grabbed infohash was offered for linking")
+	}
+	if _, ok := got[ambiguous.ID]; ok {
+		t.Error("a topic grabbed for two series was offered for linking")
+	}
+	if _, ok := unlinked(topic.ID)[topic.ID]; ok {
+		t.Error("an excluded topic was returned")
+	}
+
+	if _, err := links.Get(ctx, topic.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Get before Create: %v, want ErrNotFound", err)
+	}
+	// Every field is distinct, so a transposed column shows up.
+	first := domain.SonarrLink{
+		TopicID: topic.ID, InstanceID: instanceID,
+		Series:       domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show", Year: 1970, Type: "anime"},
+		GrabbedTitle: "TEST grab", GrabbedDownloadID: "ABC",
+	}
+	if created, err := links.Create(ctx, &first); err != nil || !created {
+		t.Fatalf("create = %v, %v", created, err)
+	}
+	other := first
+	other.Series = domain.SonarrSeries{ID: 9, TVDBID: 900, Title: "TEST Other", Type: "daily"}
+	if created, err := links.Create(ctx, &other); err != nil || created {
+		t.Fatalf("second create = %v, %v; want no change", created, err)
+	}
+	stored, err := links.Get(ctx, topic.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.ValidatedAt.IsZero() {
+		t.Error("validated_at was not set")
+	}
+	first.ValidatedAt = stored.ValidatedAt
+	if *stored != first {
+		t.Errorf("stored = %+v, want %+v", *stored, first)
+	}
+	if _, ok := unlinked()[topic.ID]; ok {
+		t.Error("a linked topic is still offered for linking")
+	}
+
+	// A refresh with another TVDB id or instance must not change the row.
+	if err := links.RefreshSeries(ctx, topic.ID, instanceID, other.Series); err != nil {
+		t.Fatal(err)
+	}
+	readded := domain.SonarrSeries{ID: 42, TVDBID: 700, Title: "TEST Show (1970)", Year: 1971, Type: "standard"}
+	if err := links.RefreshSeries(ctx, topic.ID, uuid.New(), readded); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := links.Get(ctx, topic.ID); l == nil || l.Series != first.Series {
+		t.Errorf("a refresh for another series or instance changed the link: %+v", l)
+	}
+	if err := links.RefreshSeries(ctx, topic.ID, instanceID, readded); err != nil {
+		t.Fatal(err)
+	}
+	byTopic, err := links.ListForUser(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byTopic) != 1 || byTopic[topic.ID] == nil || byTopic[topic.ID].Series != readded {
+		t.Errorf("ListForUser = %+v", byTopic)
+	}
+
+	if stale, err := links.ListStale(ctx, instanceID, time.Now().Add(-time.Hour), 10); err != nil || len(stale) != 0 {
+		t.Errorf("fresh link listed as stale: %v, %v", stale, err)
+	}
+	if stale, err := links.ListStale(ctx, instanceID, time.Now().Add(time.Hour), 10); err != nil || len(stale) != 1 {
+		t.Errorf("stale = %v, %v; want one", stale, err)
+	}
+
+	// Deleting the instance deletes its links and leaves the topic.
+	if err := instances.Delete(ctx, instanceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := links.Get(ctx, topic.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("link survived its instance: %v", err)
+	}
+	reload(t, pool, topic.ID)
+}

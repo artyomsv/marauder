@@ -261,6 +261,15 @@ var (
 		},
 		[]string{"outcome"}, // created|updated|duplicate|no_tracker|disallowed|error
 	)
+
+	// SonarrLinksTotal counts topic-to-series link decisions by outcome.
+	SonarrLinksTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "marauder_sonarr_links_total",
+			Help: "Topic-to-series link decisions, partitioned by outcome.",
+		},
+		[]string{"outcome"}, // linked|backfilled|refreshed|conflict|ambiguous|missing_series|error
+	)
 )
 
 // Client metrics ---------------------------------------------------------

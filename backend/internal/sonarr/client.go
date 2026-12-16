@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -61,7 +62,22 @@ type HistoryRecord struct {
 	Date        time.Time   `json:"date"`
 	EventType   string      `json:"eventType"`
 	SourceTitle string      `json:"sourceTitle"`
+	DownloadID  string      `json:"downloadId"`
+	Series      *Series     `json:"series"`
 	Data        HistoryData `json:"data"`
+
+	// ambiguousSeries is set by processRecords when the same topic was grabbed
+	// for more than one series; Series is nil then.
+	ambiguousSeries bool
+}
+
+// Series is the subset of a Sonarr series that identifies it.
+type Series struct {
+	ID         int    `json:"id"`
+	TVDBID     int    `json:"tvdbId"`
+	Title      string `json:"title"`
+	Year       int    `json:"year"`
+	SeriesType string `json:"seriesType"`
 }
 
 // HistoryData is the nested data blob. NzbInfoURL is the tracker topic page
@@ -97,6 +113,7 @@ func (c *Client) GrabHistorySince(ctx context.Context, since time.Time) ([]Histo
 	q := url.Values{}
 	q.Set("date", since.UTC().Format(time.RFC3339))
 	q.Set("eventType", "1") // grabbed
+	q.Set("includeSeries", "true")
 
 	var records []HistoryRecord
 	if err := c.getJSON(ctx, "/api/v3/history/since", q, &records); err != nil {
@@ -113,6 +130,59 @@ func (c *Client) GrabHistorySince(ctx context.Context, since time.Time) ([]Histo
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Date.Before(out[j].Date) })
 	return out, nil
+}
+
+// grabsPageSize is the page size for GrabsByDownloadID. A season pack has one
+// grab record per episode, so one page is nearly always enough.
+const grabsPageSize = 1000
+
+// GrabsByDownloadID returns all grab records of one download. Sonarr stores a
+// torrent's download id as the uppercase infohash and compares it exactly.
+func (c *Client) GrabsByDownloadID(ctx context.Context, infohash string) ([]HistoryRecord, error) {
+	q := url.Values{}
+	q.Set("downloadId", strings.ToUpper(infohash))
+	q.Set("eventType", "1") // grabbed
+	q.Set("includeSeries", "true")
+	q.Set("pageSize", strconv.Itoa(grabsPageSize))
+
+	var out []HistoryRecord
+	for page := 1; ; page++ {
+		q.Set("page", strconv.Itoa(page))
+		var body struct {
+			TotalRecords int             `json:"totalRecords"`
+			Records      []HistoryRecord `json:"records"`
+		}
+		if err := c.getJSON(ctx, "/api/v3/history", q, &body); err != nil {
+			return nil, err
+		}
+		for _, rec := range body.Records {
+			// Both checks are repeated here: a server that ignored a filter
+			// would otherwise hand back unrelated records.
+			if rec.EventType == "grabbed" && strings.EqualFold(rec.DownloadID, infohash) {
+				out = append(out, rec)
+			}
+		}
+		if len(body.Records) == 0 || page*grabsPageSize >= body.TotalRecords {
+			return out, nil
+		}
+	}
+}
+
+// SeriesByTVDBID finds a series in the instance's library, nil when the
+// library does not have it.
+func (c *Client) SeriesByTVDBID(ctx context.Context, tvdbID int) (*Series, error) {
+	q := url.Values{}
+	q.Set("tvdbId", strconv.Itoa(tvdbID))
+	var list []Series
+	if err := c.getJSON(ctx, "/api/v3/series", q, &list); err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if list[i].TVDBID == tvdbID {
+			return &list[i], nil
+		}
+	}
+	return nil, nil
 }
 
 func (c *Client) getJSON(ctx context.Context, path string, q url.Values, out any) error {

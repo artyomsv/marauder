@@ -1,0 +1,184 @@
+package repo
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/artyomsv/marauder/backend/internal/domain"
+)
+
+// SonarrLinks is the repository for topic_sonarr_links: which Sonarr series a
+// topic belongs to, at most one per topic.
+type SonarrLinks struct {
+	pool sonarrInstancesPool
+}
+
+// NewSonarrLinks constructs the repository.
+func NewSonarrLinks(pool *pgxpool.Pool) *SonarrLinks {
+	return &SonarrLinks{pool: pool}
+}
+
+const sonarrLinkCols = `l.topic_id, l.instance_id, l.series_id, l.tvdb_id, l.series_title,
+       l.series_year, l.series_type, l.grabbed_title, l.grabbed_download_id, l.validated_at`
+
+func scanSonarrLink(row rowScanner) (*domain.SonarrLink, error) {
+	var l domain.SonarrLink
+	if err := row.Scan(&l.TopicID, &l.InstanceID, &l.Series.ID, &l.Series.TVDBID, &l.Series.Title,
+		&l.Series.Year, &l.Series.Type, &l.GrabbedTitle, &l.GrabbedDownloadID, &l.ValidatedAt); err != nil {
+		return nil, err
+	}
+	return &l, nil
+}
+
+// Create links a topic to a series. An existing link is never replaced: it
+// returns false and changes nothing, so a later grab cannot move a topic to
+// another series.
+func (r *SonarrLinks) Create(ctx context.Context, l *domain.SonarrLink) (bool, error) {
+	ct, err := r.pool.Exec(ctx, `
+INSERT INTO topic_sonarr_links
+    (topic_id, instance_id, series_id, tvdb_id, series_title, series_year, series_type,
+     grabbed_title, grabbed_download_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (topic_id) DO NOTHING`,
+		l.TopicID, l.InstanceID, l.Series.ID, l.Series.TVDBID, l.Series.Title, l.Series.Year,
+		l.Series.Type, l.GrabbedTitle, l.GrabbedDownloadID)
+	if err != nil {
+		return false, fmt.Errorf("sonarr_links: create: %w", err)
+	}
+	return ct.RowsAffected() > 0, nil
+}
+
+// Get reads a topic's link, ErrNotFound when it has none. Callers check that
+// the topic belongs to the user.
+func (r *SonarrLinks) Get(ctx context.Context, topicID uuid.UUID) (*domain.SonarrLink, error) {
+	l, err := scanSonarrLink(r.pool.QueryRow(ctx,
+		`SELECT `+sonarrLinkCols+` FROM topic_sonarr_links l WHERE l.topic_id = $1`, topicID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("sonarr_links: get: %w", err)
+	}
+	return l, nil
+}
+
+// ListForUser returns the links of all the user's topics, by topic id.
+func (r *SonarrLinks) ListForUser(ctx context.Context, userID uuid.UUID) (map[uuid.UUID]*domain.SonarrLink, error) {
+	links, err := r.list(ctx, `SELECT `+sonarrLinkCols+`
+FROM topic_sonarr_links l JOIN topics t ON t.id = l.topic_id
+WHERE t.user_id = $1`, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]*domain.SonarrLink, len(links))
+	for _, l := range links {
+		out[l.TopicID] = l
+	}
+	return out, nil
+}
+
+// ListStale returns an instance's links last validated before the given time,
+// oldest first.
+func (r *SonarrLinks) ListStale(ctx context.Context, instanceID uuid.UUID, before time.Time, limit int) ([]*domain.SonarrLink, error) {
+	return r.list(ctx, `SELECT `+sonarrLinkCols+`
+FROM topic_sonarr_links l
+WHERE l.instance_id = $1 AND l.validated_at < $2
+ORDER BY l.validated_at
+LIMIT $3`, instanceID, before, limit)
+}
+
+func (r *SonarrLinks) list(ctx context.Context, q string, args ...any) ([]*domain.SonarrLink, error) {
+	rows, err := r.pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("sonarr_links: list: %w", err)
+	}
+	defer rows.Close()
+	var out []*domain.SonarrLink
+	for rows.Next() {
+		l, serr := scanSonarrLink(rows)
+		if serr != nil {
+			return nil, fmt.Errorf("sonarr_links: scan: %w", serr)
+		}
+		out = append(out, l)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("sonarr_links: rows: %w", err)
+	}
+	return out, nil
+}
+
+// RefreshSeries stores what Sonarr now says about the linked series. The TVDB
+// id and the instance are part of the condition, so this can update a local
+// series id or a title but can never point the topic at another series.
+func (r *SonarrLinks) RefreshSeries(ctx context.Context, topicID, instanceID uuid.UUID, s domain.SonarrSeries) error {
+	if _, err := r.pool.Exec(ctx, `
+UPDATE topic_sonarr_links
+SET series_id = $4, series_title = $5, series_year = $6, series_type = $7,
+    validated_at = now(), updated_at = now()
+WHERE topic_id = $1 AND instance_id = $2 AND tvdb_id = $3`,
+		topicID, instanceID, s.TVDBID, s.ID, s.Title, s.Year, s.Type); err != nil {
+		return fmt.Errorf("sonarr_links: refresh series: %w", err)
+	}
+	return nil
+}
+
+// MarkValidated records that a link was looked at without changing it.
+func (r *SonarrLinks) MarkValidated(ctx context.Context, topicID uuid.UUID) error {
+	if _, err := r.pool.Exec(ctx,
+		`UPDATE topic_sonarr_links SET validated_at = now() WHERE topic_id = $1`, topicID); err != nil {
+		return fmt.Errorf("sonarr_links: mark validated: %w", err)
+	}
+	return nil
+}
+
+// UnlinkedSonarrTopic is a Sonarr-created topic without a link, with the grab
+// its extra blob remembers.
+type UnlinkedSonarrTopic struct {
+	TopicID      uuid.UUID
+	UserID       uuid.UUID
+	Infohash     string
+	GrabbedTitle string
+}
+
+// ListUnlinked returns Sonarr-created topics that have no link but remember a
+// grabbed infohash, oldest first, passing over the excluded ids and topics
+// that Sonarr grabbed for more than one series.
+func (r *SonarrLinks) ListUnlinked(ctx context.Context, exclude []uuid.UUID, limit int) ([]UnlinkedSonarrTopic, error) {
+	if exclude == nil {
+		// A nil slice encodes as NULL and `id = ANY(NULL)` filters every row.
+		exclude = []uuid.UUID{}
+	}
+	rows, err := r.pool.Query(ctx, `
+SELECT t.id, t.user_id, t.extra->>'`+domain.TopicExtraSonarrInfoHash+`',
+       COALESCE(t.extra->>'`+domain.TopicExtraSonarrSourceTitle+`', '')
+FROM topics t
+WHERE t.extra->>'source' = 'sonarr'
+  AND COALESCE(t.extra->>'`+domain.TopicExtraSonarrInfoHash+`', '') <> ''
+  AND t.extra->>'`+domain.TopicExtraSonarrAmbiguous+`' IS NULL
+  AND NOT EXISTS (SELECT 1 FROM topic_sonarr_links l WHERE l.topic_id = t.id)
+  AND NOT (t.id = ANY($1::uuid[]))
+ORDER BY t.created_at
+LIMIT $2`, exclude, limit)
+	if err != nil {
+		return nil, fmt.Errorf("sonarr_links: list unlinked: %w", err)
+	}
+	defer rows.Close()
+	var out []UnlinkedSonarrTopic
+	for rows.Next() {
+		var t UnlinkedSonarrTopic
+		if serr := rows.Scan(&t.TopicID, &t.UserID, &t.Infohash, &t.GrabbedTitle); serr != nil {
+			return nil, fmt.Errorf("sonarr_links: scan unlinked: %w", serr)
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("sonarr_links: unlinked rows: %w", err)
+	}
+	return out, nil
+}

@@ -371,6 +371,7 @@ const ru: Record<string, string> = {
     "Удаление старых файлов выключено: с именем папки обе версии лежат в одной папке, и новые файлы тоже были бы удалены.",
 
   // Имя папки в клиенте (issue #225)
+  "topics.sonarr.linked": "Связано с сериалом {series} в Sonarr",
   "topics.folderName.label": "Имя папки в клиенте",
   "topics.folderName.mode.default": "Как на трекере",
   "topics.folderName.mode.keep": "Сохранять имя из клиента",
