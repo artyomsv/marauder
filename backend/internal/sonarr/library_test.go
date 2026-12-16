@@ -126,12 +126,8 @@ func TestLibrary_OwnFailureIsNotSonarrs(t *testing.T) {
 
 	noOwner := baseInstance("http://127.0.0.1:1", uuid.New())
 	noOwner.OwnerUserID = nil
-	lib = NewLibrary(zerolog.Nop(), nil, fakeLibraryInstances{list: []domain.SonarrInstance{noOwner}}, failingAdmin{down})
+	lib = NewLibrary(zerolog.Nop(), nil, fakeLibraryInstances{list: []domain.SonarrInstance{noOwner}}, failingAdmin{})
 	if _, err := lib.List(context.Background(), uuid.New()); !errors.Is(err, ErrInstances) {
 		t.Errorf("List without a known owner: %v, want ErrInstances", err)
 	}
 }
-
-type failingAdmin struct{ err error }
-
-func (f failingAdmin) GetInitialAdmin(context.Context) (*domain.User, error) { return nil, f.err }
