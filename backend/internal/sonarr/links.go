@@ -157,10 +157,9 @@ func (p *Poller) maintainLinks(ctx context.Context, enabled, answered []domain.S
 		return
 	}
 	stopAt := time.Now().Add(linkBudget)
-	for i, inst := range answered {
-		if i > 0 && time.Now().After(stopAt) {
-			break
-		}
+	for _, inst := range answered {
+		// Every instance gets at least one lookup, whatever the budget says:
+		// one that always fails slowly must not starve those after it.
 		p.revalidateLinks(ctx, inst, p.newClient(inst.URL, inst.APIKey), stopAt)
 	}
 	p.linkOlderTopics(ctx, enabled, now, time.Now().Add(linkBudget))
