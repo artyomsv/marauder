@@ -114,6 +114,7 @@ func TestBuild_Ambiguous(t *testing.T) {
 	}{
 		"bare numbers are not episodes":      {"TEST Show 1080p", files("01. Серия.mkv", "02. Серия.mkv"), ErrNoNumbering},
 		"episode count without a season":     {"TEST Show / Серии: 1-5 из 10 [2024]", nil, ErrNoNumbering},
+		"unclear files next to a season":     {"TEST Show / Сезон: 4 [1080p]", files("04. Серия.mkv"), ErrNoNumbering},
 		"E01 with two seasons in the title":  {"TEST Show S01-S02", files("E01.mkv"), ErrNoNumbering},
 		"seasons with a gap":                 {"TEST Show", files("S01E01.mkv", "S03E01.mkv"), ErrNoNumbering},
 		"channel 2x2 is not season 2":        {"TEST Show MVO (2x2)", nil, ErrNoNumbering},
@@ -147,6 +148,25 @@ func TestBuild_IsStable(t *testing.T) {
 	// Only the studio is lost: it was marked by its brackets.
 	if want := strings.TrimSuffix(first.String(), " Студия"); second.String() != want {
 		t.Errorf("second = %q, want %q", second, want)
+	}
+}
+
+func TestBuild_Gaps(t *testing.T) {
+	for name, tc := range map[string]struct {
+		files []domain.TorrentFile
+		gaps  bool
+	}{
+		"missing episode":         {files("S01E01.mkv", "S01E03.mkv"), true},
+		"double episode fills it": {files("S01E01E02.mkv", "S01E03.mkv"), false},
+		"same episode twice":      {files("a/S01E01.mkv", "b/S01E01.mkv", "S01E03.mkv"), true},
+	} {
+		got, err := Build(Input{Series: show, TrackerTitle: "1080p", Files: tc.files})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Numbering.Gaps != tc.gaps || got.Numbering.String() != "S01E01-E03" {
+			t.Errorf("%s: %+v, want gaps = %v", name, got.Numbering, tc.gaps)
+		}
 	}
 }
 

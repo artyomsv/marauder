@@ -108,6 +108,27 @@ func TestTitler_ReleaseTitle(t *testing.T) {
 	}
 }
 
+// Sonarr cannot read a gap, so the user hears that a warning may stay.
+func TestTitler_TellsAboutGaps(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(ParseResult{
+			Series: testSeries(7, 700, "TEST Show"), Episode: &ParsedEpisode{SeasonNumber: 4, EpisodeNumbers: []int{1, 2, 3}},
+		})
+	}))
+	defer srv.Close()
+	id := uuid.New()
+	links := &fakeLinks{rows: map[uuid.UUID]*domain.SonarrLink{id: {
+		TopicID: id, Series: domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show", Type: "standard"},
+	}}}
+	inst := &domain.SonarrInstance{Enabled: true, URL: srv.URL, DefaultNormalizeTitle: true}
+	got := NewTitler(zerolog.Nop(), nil, links, fakeTitleInstances{inst: inst}).ReleaseTitle(context.Background(), TitleRequest{
+		TopicID: id, ClientCanName: true, Files: []domain.TorrentFile{{Path: "S04E01.mkv"}, {Path: "S04E03.mkv"}},
+	})
+	if got.Title != "TEST Show S04E01-E03" || !strings.Contains(got.Note, "not in the torrent") {
+		t.Errorf("got %+v, want the range and a note about the gap", got)
+	}
+}
+
 func TestTitler_NoLinkOrNoDatabaseKeepsTheName(t *testing.T) {
 	id := uuid.New()
 	linked := &fakeLinks{rows: map[uuid.UUID]*domain.SonarrLink{id: {TopicID: id}}}

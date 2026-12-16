@@ -99,6 +99,9 @@ Good to know:
 
 - Sonarr reads a name **once**. A torrent that is already blocked stays blocked;
   import that one by hand.
+- When the torrent skips an episode (E01 and E03), the name still says
+  `E01-E03`, because Sonarr cannot read a gap. Sonarr imports the files that
+  exist and may keep a warning. The notification tells you.
 - A torrent with several seasons (`S01-S03`) is imported, but Sonarr may keep
   its queue entry with a warning, because it expects every episode.
 - A good name is not an import. Sonarr still applies its own quality, language

@@ -50,6 +50,16 @@ describe("SonarrTitleSelect", () => {
     expect(updateTopicSonarr).toHaveBeenLastCalledWith("t-1", { normalize_title: null });
   });
 
+  it("falls back to the last saved choice, not to the first one", async () => {
+    updateTopicSonarr.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("down"));
+    const select = show(null);
+    await userEvent.selectOptions(select, "true");
+    await waitFor(() => expect(select).toBeEnabled());
+    await userEvent.selectOptions(select, "false");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(select.value).toBe("true");
+  });
+
   it("shows the stored choice again when saving fails", async () => {
     updateTopicSonarr.mockRejectedValue(new Error("down"));
     const select = show(false);

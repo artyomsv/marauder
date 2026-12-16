@@ -146,7 +146,11 @@ func (t *Titler) ReleaseTitle(ctx context.Context, req TitleRequest) TitleResult
 			return keepName(TitleError, "Sonarr did not answer")
 		}
 		if parsed.matches(link.Series.TVDBID, title.Numbering) {
-			return TitleResult{Title: name, Result: TitleSet, Note: "Name for Sonarr: " + name}
+			note := "Name for Sonarr: " + name
+			if title.Numbering.Gaps {
+				note += "\nSome episodes in this range are not in the torrent, so Sonarr may keep a warning after the import."
+			}
+			return TitleResult{Title: name, Result: TitleSet, Note: note}
 		}
 		log.Debug().Str("title", name).Msg("sonarr reads this title as another release")
 	}

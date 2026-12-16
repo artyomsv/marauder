@@ -39,7 +39,7 @@ type Title struct {
 // is ambiguous and must keep its own name.
 func Build(in Input) (*Title, error) {
 	videos := VideoFiles(in.Files)
-	n, err := readNumbering(videos, in.TrackerTitle+"\n"+in.TorrentName)
+	n, err := readNumbering(videos, in.Files != nil, in.TrackerTitle+"\n"+in.TorrentName)
 	if err != nil {
 		return nil, err
 	}

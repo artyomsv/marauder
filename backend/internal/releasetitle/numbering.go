@@ -21,6 +21,11 @@ var ErrNoNumbering = errors.New("no clear season and episode numbers")
 type Numbering struct {
 	FirstSeason, LastSeason   int
 	FirstEpisode, LastEpisode int
+	// Gaps reports episodes inside the range that the files do not have.
+	// Sonarr reads every spelling of "E01 and E03" as E01 to E03, so a title
+	// cannot leave them out. It imports the files that exist and keeps its
+	// queue entry with a warning (measured on Sonarr 4.0.17).
+	Gaps bool
 }
 
 // WholeSeasons reports a title without an episode range.
@@ -119,8 +124,9 @@ func folderSeason(file string) (int, bool) {
 
 // readNumbering takes the numbering from the video files' names. The title is
 // used only for what they leave open: the season of files named "E01", and
-// the season when no file carries any token (or there is no file list).
-func readNumbering(videos []string, title string) (Numbering, error) {
+// the season when there is no file list at all. Known files without a token
+// stay unclear: naming them a whole season would promise what nobody checked.
+func readNumbering(videos []string, filesKnown bool, title string) (Numbering, error) {
 	titleSeasons := seasonsIn(title)
 	episodes := map[int][]int{} // season → episodes
 	for _, file := range videos {
@@ -156,12 +162,18 @@ func readNumbering(videos []string, title string) (Numbering, error) {
 
 	switch len(episodes) {
 	case 0:
+		if filesKnown {
+			return Numbering{}, ErrNoNumbering
+		}
 		return wholeSeasons(titleSeasons)
 	case 1:
 		for season, list := range episodes {
+			slices.Sort(list)
+			list = slices.Compact(list)
+			first, last := list[0], list[len(list)-1]
 			return Numbering{
 				FirstSeason: season, LastSeason: season,
-				FirstEpisode: slices.Min(list), LastEpisode: slices.Max(list),
+				FirstEpisode: first, LastEpisode: last, Gaps: last-first+1 != len(list),
 			}.checked()
 		}
 	}

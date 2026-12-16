@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Label } from "@/components/ui/label";
@@ -17,14 +18,18 @@ interface SonarrTitleSelectProps {
 export function SonarrTitleSelect({ topicId, link }: SonarrTitleSelectProps) {
   const t = useT();
   const queryClient = useQueryClient();
+  // What the server has. The edit card holds a snapshot of the topic, so link
+  // does not change after a save; a failed save must fall back to the last
+  // saved choice, not to the one from when the card opened.
+  const [stored, setStored] = useState(link.NormalizeTitle ?? null);
   const save = useMutation({
     mutationFn: (value: boolean | null) => api.updateTopicSonarr(topicId, { normalize_title: value }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: QK.topics }),
+    onSuccess: (_, value) => {
+      setStored(value);
+      return queryClient.invalidateQueries({ queryKey: QK.topics });
+    },
   });
-  // Show the new choice while it is saved and until the list is read again; a
-  // failed save falls back to the stored one.
-  const stored = link.NormalizeTitle ?? null;
-  const value = save.isPending || save.isSuccess ? save.variables : stored;
+  const value = save.isPending ? save.variables : stored;
 
   return (
     <div className="space-y-1.5 border-t border-border/50 p-5">
