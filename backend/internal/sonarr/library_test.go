@@ -97,7 +97,9 @@ func TestLibrary_Find(t *testing.T) {
 
 func TestLibrary_Preview(t *testing.T) {
 	user := uuid.New()
-	srv := libraryServer(t, testSeries(7, 700, "TEST Show"))
+	show := testSeries(7, 700, "TEST Show")
+	show.SeriesType = "standard" // the only numbering that gets a name
+	srv := libraryServer(t, show)
 	mine := baseInstance(srv.URL, user)
 	lib := testLibrary(uuid.New(), mine)
 	series, got, err := lib.Preview(context.Background(), user, mine.ID, 700, TitleRequest{
