@@ -21,14 +21,14 @@ func TestDeliveries_ListOpenImports_Scans(t *testing.T) {
 	at := time.Unix(0, 0).UTC()
 	want := domain.OpenImport{
 		DeliveryID: uuid.New(), TopicID: uuid.New(), UserID: uuid.New(), Infohash: "abc", DisplayName: "TEST topic",
-		URL: "https://tracker.invalid/1", DeliveredAt: at, CompletedAt: at.Add(time.Minute), State: domain.ImportBlocked,
+		URL: "https://tracker.invalid/1", DeliveredAt: at, CompletedAt: at.Add(time.Minute), State: domain.ImportBlocked, Detail: "TEST reason",
 		InstanceID: uuid.New(), SeriesTVDB: 700, SeriesTitle: "TEST Show",
 	}
 	mock.ExpectQuery(`FROM topic_deliveries d`).WithArgs(5).WillReturnRows(pgxmock.NewRows([]string{
 		"id", "topic_id", "user_id", "notifier_id", "infohash", "display_name", "url",
-		"delivered_at", "completed_at", "import_state", "instance_id", "tvdb_id", "series_title",
+		"delivered_at", "completed_at", "import_state", "import_detail", "instance_id", "tvdb_id", "series_title",
 	}).AddRow(want.DeliveryID, want.TopicID, want.UserID, want.NotifierID, want.Infohash, want.DisplayName, want.URL,
-		want.DeliveredAt, want.CompletedAt, want.State, want.InstanceID, want.SeriesTVDB, want.SeriesTitle))
+		want.DeliveredAt, want.CompletedAt, want.State, want.Detail, want.InstanceID, want.SeriesTVDB, want.SeriesTitle))
 	got, err := repo.ListOpenImports(context.Background(), 5)
 	if err != nil || len(got) != 1 || *got[0] != want {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)

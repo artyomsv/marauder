@@ -95,28 +95,32 @@ func TestCleanReason_HidesLinksAndIsShort(t *testing.T) {
 // fakeImportStore keeps one state per delivery, like the repository.
 type fakeImportStore struct {
 	open    []*domain.OpenImport
-	detail  string
-	checked int
+	checked []uuid.UUID
 	lost    bool
 	err     error
 }
 
 func (f *fakeImportStore) ListOpenImports(context.Context, int) ([]*domain.OpenImport, error) {
-	return f.open, f.err
+	var out []*domain.OpenImport
+	for _, d := range f.open {
+		row := *d
+		out = append(out, &row)
+	}
+	return out, f.err
 }
 
 func (f *fakeImportStore) SetImportResult(_ context.Context, id uuid.UUID, from, to domain.ImportState, detail string) (bool, error) {
 	for _, d := range f.open {
 		if d.DeliveryID == id && d.State == from && !f.lost {
-			d.State, f.detail = to, detail
+			d.State, d.Detail = to, detail
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-func (f *fakeImportStore) MarkImportChecked(context.Context, uuid.UUID) error {
-	f.checked++
+func (f *fakeImportStore) MarkImportChecked(_ context.Context, id uuid.UUID) error {
+	f.checked = append(f.checked, id)
 	return nil
 }
 
@@ -129,9 +133,15 @@ type importServer struct {
 	status  int
 	queue   []QueueItem
 	history []HistoryRecord
+	// historyStatus fails only the history when set.
+	historyStatus int
 }
 
 func (s *importServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.historyStatus != 0 && r.URL.Path == "/api/v3/history" {
+		w.WriteHeader(s.historyStatus)
+		return
+	}
 	w.WriteHeader(s.status)
 	if r.URL.Path == "/api/v3/queue" {
 		_ = json.NewEncoder(w).Encode(map[string]any{"totalRecords": len(s.queue), "records": s.queue})
@@ -166,16 +176,17 @@ func TestImportWatcher_AnnouncesEachChangeOnce(t *testing.T) {
 		}
 	}
 	tick(0) // Sonarr has not seen it yet
-	if store.checked != 1 {
-		t.Errorf("checked %d times, want 1", store.checked)
+	if len(store.checked) != 1 {
+		t.Errorf("checked %d times, want 1", len(store.checked))
 	}
 
 	sonarr.queue = []QueueItem{{DownloadID: "ABC", TrackedDownloadState: "importBlocked", ErrorMessage: "TEST reason"}}
 	tick(1)
+	tick(1) // the same reason again
 	sonarr.queue[0].ErrorMessage = "TEST other reason"
-	tick(1)
-	if store.detail != "TEST other reason" {
-		t.Errorf("stored detail = %q, want the current reason", store.detail)
+	tick(2)
+	if got := store.open[0].Detail; got != "TEST other reason" || emitted.list[1].Type != events.ImportUpdated {
+		t.Errorf("detail %q, event %+v; want the current reason for open pages only", got, emitted.list[1])
 	}
 	got := emitted.list[0]
 	if got.Type != events.ImportBlocked || got.Severity != "warn" || got.Title != "TEST topic" ||
@@ -184,8 +195,8 @@ func TestImportWatcher_AnnouncesEachChangeOnce(t *testing.T) {
 	}
 
 	sonarr.queue, sonarr.history = nil, []HistoryRecord{importedRecord(700, 5, 1, time.Now())}
-	tick(2)
-	if got := emitted.list[1]; got.Type != events.ImportCompleted || got.Severity != "info" || got.Body != "Sonarr imported S05E01 to TEST Show" {
+	tick(3)
+	if got := emitted.list[2]; got.Type != events.ImportCompleted || got.Severity != "info" || got.Body != "Sonarr imported S05E01 to TEST Show" {
 		t.Errorf("imported event = %+v", got)
 	}
 }
@@ -203,5 +214,20 @@ func TestImportWatcher_StaysQuiet(t *testing.T) {
 		if len(emitted.list) != 0 || store.open[0].State != domain.ImportPending {
 			t.Errorf("%s: state %s, events %+v", name, store.open[0].State, emitted.list)
 		}
+	}
+}
+
+// Downloads that were not looked at must stay due, or the first ones in the
+// line would use up the time on every look.
+func TestImportWatcher_AFailureDelaysOnlyTheFailedOne(t *testing.T) {
+	first := openImport(time.Minute)
+	w, sonarr, store, _ := newImportTest(t, first)
+	second := openImport(time.Minute)
+	second.InstanceID = first.InstanceID
+	store.open = append(store.open, second)
+	sonarr.historyStatus = http.StatusServiceUnavailable
+	w.tick(context.Background())
+	if len(store.checked) != 1 || store.checked[0] != first.DeliveryID {
+		t.Errorf("checked %v, want only %s", store.checked, first.DeliveryID)
 	}
 }

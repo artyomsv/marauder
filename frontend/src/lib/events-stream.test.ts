@@ -44,6 +44,13 @@ describe("applyEvent", () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: QK.topicEvents("t1") });
   });
 
+  it("refetches only the status when the reason of an import changes", () => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    applyEvent(qc, { id: 0, type: "import.updated", topic_id: "t1" });
+    expect(spy.mock.calls).toEqual([[{ queryKey: QK.topicStatus("t1") }]]);
+  });
+
   it("refetches topic status on download.completed (no infohash to patch)", () => {
     const qc = new QueryClient();
     const spy = vi.spyOn(qc, "invalidateQueries");

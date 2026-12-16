@@ -232,6 +232,7 @@ type OpenImport struct {
 	DeliveredAt time.Time
 	CompletedAt time.Time
 	State       ImportState
+	Detail      string
 	InstanceID  uuid.UUID
 	SeriesTVDB  int
 	SeriesTitle string

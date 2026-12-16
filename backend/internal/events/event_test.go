@@ -16,6 +16,7 @@ func TestPolicyFor(t *testing.T) {
 		{DownloadCompleted, true, true, true},
 		{ImportCompleted, true, true, true},
 		{ImportBlocked, true, true, true},
+		{ImportUpdated, false, false, true},
 		{CheckFailed, true, true, true},
 		{SessionExpired, true, true, true},
 	}

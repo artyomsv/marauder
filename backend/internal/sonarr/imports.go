@@ -130,7 +130,10 @@ func (w *ImportWatcher) checkInstance(ctx context.Context, inst domain.SonarrIns
 			if history, err = client.HistoryByDownloadID(ctx, d.Infohash); err != nil {
 				log.Warn().Err(err).Msg("read sonarr history failed; import results unknown")
 				metrics.SonarrImportsTotal.WithLabelValues("error").Inc()
-				w.markChecked(open[i:])
+				// Only this one goes to the end of the line. Those after it
+				// were not looked at and stay due, so a slow Sonarr cannot
+				// keep them waiting forever.
+				w.markChecked(open[i : i+1])
 				return
 			}
 		}
@@ -160,7 +163,7 @@ type importResult struct {
 
 // record stores one judgement and announces a change of state once.
 func (w *ImportWatcher) record(ctx context.Context, log zerolog.Logger, d *domain.OpenImport, res importResult) {
-	if res.state == "" {
+	if res.state == "" || (res.state == d.State && res.detail == d.Detail) {
 		w.markChecked([]*domain.OpenImport{d})
 		return
 	}
@@ -169,7 +172,12 @@ func (w *ImportWatcher) record(ctx context.Context, log zerolog.Logger, d *domai
 		log.Warn().Err(err).Str("topic_id", d.TopicID.String()).Msg("store import result failed")
 		return
 	}
-	if !won || res.state == d.State {
+	if !won {
+		return
+	}
+	data := map[string]any{"infohash": d.Infohash, "detail": res.detail}
+	if res.state == d.State {
+		w.emit.Emit(ctx, events.Event{UserID: d.UserID, TopicID: &d.TopicID, Type: events.ImportUpdated, Data: data})
 		return
 	}
 	metrics.SonarrImportsTotal.WithLabelValues(string(res.state)).Inc()
@@ -180,7 +188,7 @@ func (w *ImportWatcher) record(ctx context.Context, log zerolog.Logger, d *domai
 		Type: events.ImportCompleted, Severity: "info",
 		Title: d.DisplayName, Body: "Sonarr imported " + res.detail,
 		Link: w.baseURL + "/topics", SourceURL: d.URL,
-		Data: map[string]any{"infohash": d.Infohash, "detail": res.detail},
+		Data: data,
 	}
 	if res.state == domain.ImportBlocked {
 		ev.Type, ev.Body = events.ImportBlocked, "Sonarr did not import the download: "+res.detail

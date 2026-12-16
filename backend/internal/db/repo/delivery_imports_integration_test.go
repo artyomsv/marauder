@@ -97,6 +97,23 @@ func TestDeliveryImportsLifecycle(t *testing.T) {
 		t.Fatalf("open import = %+v", got)
 	}
 
+	// The topic shows "pending" only while somebody asks.
+	if got := state(topicID).ImportState; got != domain.ImportPending {
+		t.Errorf("watched delivery shows %q, want pending", got)
+	}
+	if err := links.Detach(ctx, topicID, owner); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(topicID).ImportState; got != "" || open(id) != nil {
+		t.Errorf("delivery of a topic without its link shows %q", got)
+	}
+	if err := links.Assign(ctx, owner, &domain.SonarrLink{
+		TopicID: topicID, InstanceID: instanceID,
+		Series: domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show", Type: "standard"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
 	// A look pauses the delivery: a minute when it is fresh, longer when not.
 	if err := deliveries.MarkImportChecked(ctx, id); err != nil {
 		t.Fatal(err)

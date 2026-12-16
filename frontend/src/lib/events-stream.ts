@@ -38,6 +38,7 @@ export function applyEvent(qc: QueryClient, ev: WireEvent): void {
     // The import result is part of the topic's status.
     case "import.completed":
     case "import.blocked":
+    case "import.updated":
       if (topicId) qc.invalidateQueries({ queryKey: QK.topicStatus(topicId) });
       return;
     case "download.completed": {

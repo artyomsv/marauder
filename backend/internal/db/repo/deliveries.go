@@ -161,9 +161,13 @@ func encodeFiles(files []domain.TorrentFile) (any, error) {
 
 // ListForTopic returns a topic's deliveries, newest first.
 func (r *Deliveries) ListForTopic(ctx context.Context, topicID uuid.UUID) ([]*domain.TopicDelivery, error) {
+	// A pending import that nobody asks about any more would be a promise
+	// without an answer, so it reads as not watched.
 	const q = `
-SELECT id, topic_id, infohash, label, client_id, delivered_at, import_state, import_detail
-FROM topic_deliveries
+SELECT id, topic_id, infohash, label, client_id, delivered_at,
+       CASE WHEN d.import_state = 'pending' AND NOT (` + importWatched + `) THEN '' ELSE d.import_state END,
+       import_detail
+FROM topic_deliveries d
 WHERE topic_id = $1
 ORDER BY delivered_at DESC`
 	rows, err := r.pool.Query(ctx, q, topicID)
