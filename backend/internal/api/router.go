@@ -24,6 +24,7 @@ import (
 	"github.com/artyomsv/marauder/backend/internal/domains"
 	"github.com/artyomsv/marauder/backend/internal/events"
 	"github.com/artyomsv/marauder/backend/internal/scheduler"
+	"github.com/artyomsv/marauder/backend/internal/sonarr"
 	"github.com/artyomsv/marauder/backend/internal/sse"
 )
 
@@ -102,6 +103,8 @@ func NewRouter(d Deps) http.Handler {
 		Topics:     d.Topics,
 		Deliveries: d.Deliveries,
 		Links:      d.SonarrLinks,
+		Library:    sonarr.NewLibrary(d.Log, d.Master, d.SonarrInstances, d.Users),
+		Files:      d.Deliveries,
 		Clients:    d.Clients,
 		Notifiers:  d.Notifiers,
 		Master:     d.Master,
@@ -195,6 +198,9 @@ func NewRouter(d Deps) http.Handler {
 			r.Get("/topics/{id}/status", topicsH.Status)
 			r.Get("/topics/{id}/events", topicEventsH.List)
 			r.Put("/topics/{id}/sonarr", topicsH.UpdateSonarr)
+			r.Delete("/topics/{id}/sonarr", topicsH.DeleteSonarr)
+			r.Get("/topics/{id}/sonarr/preview", topicsH.PreviewSonarr)
+			r.Get("/sonarr/series", topicsH.SonarrSeries)
 			r.Post("/topics/{id}/pause", topicsH.Pause)
 			r.Post("/topics/{id}/resume", topicsH.Resume)
 			r.Post("/topics/{id}/reset", topicsH.Reset)

@@ -11,12 +11,13 @@ interface SonarrTitleToggleProps {
   // The client picked in the form; "" means the user's default client.
   clientId: string;
   link: SonarrLink;
+  onSaved?: (value: boolean) => void;
 }
 
 // Whether the topic's torrents get a name Sonarr can read. It has its own
 // endpoint because it belongs to the series link, not to the topic, so it saves
 // on change instead of with the form around it.
-export function SonarrTitleToggle({ topicId, clientId, link }: SonarrTitleToggleProps) {
+export function SonarrTitleToggle({ topicId, clientId, link, onSaved }: SonarrTitleToggleProps) {
   const t = useT();
   const queryClient = useQueryClient();
   const unsupported = useTitleUnsupportedClient(clientId);
@@ -28,6 +29,7 @@ export function SonarrTitleToggle({ topicId, clientId, link }: SonarrTitleToggle
     mutationFn: (value: boolean) => api.updateTopicSonarr(topicId, { normalize_title: value }),
     onSuccess: (_, value) => {
       setStored(value);
+      onSaved?.(value);
       return queryClient.invalidateQueries({ queryKey: QK.topics });
     },
   });

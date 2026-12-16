@@ -117,6 +117,19 @@ func TestSonarrLinks_SetNormalizeTitle_NoRowIsNotFound(t *testing.T) {
 	}
 }
 
+func TestSonarrLinks_AssignAndDetach_NoRowIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	for tag, want := range map[string]error{"UPDATE 1": nil, "UPDATE 0": ErrNotFound} {
+		r := &SonarrLinks{pool: &fakeLinksPool{tag: tag}}
+		if err := r.Assign(ctx, uuid.New(), testLink()); !errors.Is(err, want) {
+			t.Errorf("Assign %s: err = %v, want %v", tag, err, want)
+		}
+		if err := r.Detach(ctx, uuid.New(), uuid.New()); !errors.Is(err, want) {
+			t.Errorf("Detach %s: err = %v, want %v", tag, err, want)
+		}
+	}
+}
+
 func TestSonarrLinks_ErrorsAreReturned(t *testing.T) {
 	ctx, down := context.Background(), errors.New("db down")
 	r := &SonarrLinks{pool: &fakeLinksPool{err: down, fakeSonarrPool: fakeSonarrPool{queryRowErr: down}}}
@@ -129,6 +142,8 @@ func TestSonarrLinks_ErrorsAreReturned(t *testing.T) {
 		"ListUnlinked":      func() error { _, err := r.ListUnlinked(ctx, nil, 1); return err },
 		"RefreshSeries":     func() error { return r.RefreshSeries(ctx, id, id, domain.SonarrSeries{}) },
 		"SetNormalizeTitle": func() error { return r.SetNormalizeTitle(ctx, id, id, true) },
+		"Assign":            func() error { return r.Assign(ctx, id, testLink()) },
+		"Detach":            func() error { return r.Detach(ctx, id, id) },
 		"MarkValidated":     func() error { return r.MarkValidated(ctx, id) },
 	}
 	for name, call := range calls {

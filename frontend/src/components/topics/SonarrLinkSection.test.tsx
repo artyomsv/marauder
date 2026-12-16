@@ -1,0 +1,149 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return {
+    ...actual,
+    api: { get: vi.fn(), updateTopicSonarr: vi.fn(), removeTopicSonarr: vi.fn() },
+  };
+});
+
+import { api, type SonarrLink, type Topic } from "@/lib/api";
+import { SonarrLinkSection } from "./SonarrLinkSection";
+
+const mockApi = api as unknown as {
+  get: ReturnType<typeof vi.fn>;
+  updateTopicSonarr: ReturnType<typeof vi.fn>;
+  removeTopicSonarr: ReturnType<typeof vi.fn>;
+};
+
+const SHOW = { tvdb_id: 700, title: "TEST Show", year: 1970, type: "standard" };
+const OTHER = { tvdb_id: 900, title: "TEST Other", year: 0, type: "anime" };
+const LINK: SonarrLink = {
+  InstanceID: "i-1",
+  Series: { ID: 7, TVDBID: 700, Title: "TEST Show", Year: 1970, Type: "standard" },
+  NormalizeTitle: true,
+};
+const PROPOSAL = {
+  tracker_title: "TEST tracker title",
+  series: SHOW,
+  title: "TEST Show S01E01-E03",
+  result: "set",
+  numbering: "S01E01-E03",
+  gaps: false,
+  files_known: true,
+};
+
+let instances: unknown[];
+let proposal: unknown;
+
+function show(link: SonarrLink | null) {
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <SonarrLinkSection topic={{ ID: "t-1", SonarrLink: link } as Topic} clientId="" />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  proposal = PROPOSAL;
+  instances = [
+    { instance_id: "i-1", instance_name: "TEST main", unreachable: false, series: [OTHER, SHOW] },
+    { instance_id: "i-2", instance_name: "TEST down", unreachable: true, series: [] },
+  ];
+  mockApi.get.mockImplementation((path: string) => {
+    if (path === "/sonarr/series") return Promise.resolve({ instances });
+    if (path.includes("/sonarr/preview"))
+      return proposal ? Promise.resolve(proposal) : Promise.reject(new Error("down"));
+    return Promise.resolve({ clients: [] });
+  });
+});
+
+describe("SonarrLinkSection", () => {
+  it("is absent without a link and without a Sonarr instance", async () => {
+    instances = [];
+    show(null);
+    await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith("/sonarr/series"));
+    expect(screen.queryByRole("region", { name: "Sonarr" })).not.toBeInTheDocument();
+  });
+
+  it("links a topic added by hand after showing the preview", async () => {
+    mockApi.updateTopicSonarr.mockResolvedValue(undefined);
+    show(null);
+    await userEvent.click(await screen.findByRole("button", { name: "Choose a series" }));
+    expect(screen.getByText(/TEST down did not answer/)).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText("Find a series"), "show{Enter}");
+    expect(screen.queryByRole("option", { name: "TEST Other" })).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Sonarr series"), "TEST Show (1970)");
+    expect(await screen.findByText("TEST Show S01E01-E03")).toBeInTheDocument();
+    expect(mockApi.get).toHaveBeenCalledWith(
+      "/topics/t-1/sonarr/preview?instance_id=i-1&tvdb_id=700",
+    );
+    expect(mockApi.updateTopicSonarr).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Save the series" }));
+    expect(mockApi.updateTopicSonarr).toHaveBeenCalledWith("t-1", {
+      instance_id: "i-1",
+      tvdb_id: 700,
+      normalize_title: false,
+    });
+    expect(await screen.findByRole("button", { name: "Change" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /TEST Show/ })).not.toBeChecked();
+  });
+
+  it("keeps the title setting when the series is corrected", async () => {
+    mockApi.updateTopicSonarr.mockResolvedValue(undefined);
+    show(LINK);
+    await userEvent.click(await screen.findByRole("button", { name: "Change" }));
+    await userEvent.selectOptions(screen.getByLabelText("Sonarr series"), "TEST Other");
+    await userEvent.click(screen.getByRole("button", { name: "Save the series" }));
+    expect(mockApi.updateTopicSonarr).toHaveBeenCalledWith("t-1", {
+      instance_id: "i-1",
+      tvdb_id: 900,
+      normalize_title: true,
+    });
+    expect(await screen.findByRole("checkbox", { name: /TEST Other/ })).toBeChecked();
+  });
+
+  it("removes the link, and keeps it on screen when that fails", async () => {
+    mockApi.removeTopicSonarr
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValueOnce(undefined);
+    show(LINK);
+    const remove = screen.getByRole("button", { name: "Remove the link" });
+    await userEvent.click(remove);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /TEST Show/ })).toBeInTheDocument();
+
+    await userEvent.click(remove);
+    expect(await screen.findByText("Not linked")).toBeInTheDocument();
+    expect(mockApi.removeTopicSonarr).toHaveBeenCalledTimes(2);
+  });
+
+  it("says why a torrent keeps its name", async () => {
+    proposal = {
+      ...PROPOSAL,
+      title: "",
+      result: "no_episodes",
+      numbering: "",
+      files_known: false,
+    };
+    show(LINK);
+    expect(await screen.findByText("The torrent keeps its own name")).toBeInTheDocument();
+    expect(screen.getByText("The seasons and episodes are not clear.")).toBeInTheDocument();
+    expect(screen.getByText(/The files are not known yet/)).toBeInTheDocument();
+  });
+
+  it("shows a failed preview as a failure", async () => {
+    proposal = null;
+    show(LINK);
+    expect(await screen.findByText(/No preview/)).toBeInTheDocument();
+  });
+});

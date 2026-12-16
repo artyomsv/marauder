@@ -160,9 +160,13 @@ export const api = {
   updateTopic: (id: string, body: UpdateTopicBody) =>
     request<Topic>("PUT", `/topics/${id}`, body),
 
-  // The topic's settings for its linked Sonarr series. 404 without a link.
-  updateTopicSonarr: (id: string, body: { normalize_title: boolean }) =>
+  // Link the topic to a series, or without one change only the title setting
+  // of the current link (404 without a link). 422 when the instance does not
+  // have the series, 502 when Sonarr does not answer.
+  updateTopicSonarr: (id: string, body: UpdateTopicSonarrBody) =>
     request<void>("PUT", `/topics/${id}/sonarr`, body),
+  // Remove the link; Marauder does not link the topic by itself again.
+  removeTopicSonarr: (id: string) => request<void>("DELETE", `/topics/${id}/sonarr`),
 
   // Instance-wide defaults new topics are created with (GET/PUT
   // /system/settings). Readable by any signed-in user — the add-topic form
@@ -540,6 +544,42 @@ export interface TopicExtra {
   // Sonarr integration; absent for manually-added topics.
   source?: string;
   [key: string]: unknown;
+}
+
+// A series as GET /sonarr/series lists it. type is the numbering mode:
+// standard, daily or anime.
+export interface SonarrSeries {
+  tvdb_id: number;
+  title: string;
+  year: number;
+  type: string;
+}
+
+// The series of one Sonarr instance the user owns. An unreachable instance
+// has an empty list that proves nothing.
+export interface SonarrLibrary {
+  instance_id: string;
+  instance_name: string;
+  unreachable: boolean;
+  series: SonarrSeries[];
+}
+
+export interface UpdateTopicSonarrBody {
+  instance_id?: string;
+  tvdb_id?: number;
+  normalize_title: boolean;
+}
+
+// GET /topics/{id}/sonarr/preview: the name a delivery would get. title is
+// empty when the torrent keeps its own name; result says why.
+export interface SonarrTitleProposal {
+  tracker_title: string;
+  series: SonarrSeries;
+  title: string;
+  result: string;
+  numbering: string;
+  gaps: boolean;
+  files_known: boolean;
 }
 
 // The Sonarr series a topic belongs to. TVDBID is the identity; the series ID

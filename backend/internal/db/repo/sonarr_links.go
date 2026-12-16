@@ -14,7 +14,9 @@ import (
 )
 
 // SonarrLinks is the repository for topic_sonarr_links: which Sonarr series a
-// topic belongs to, at most one per topic.
+// topic belongs to, at most one per topic. A detached row is a link the user
+// removed: every read passes over it, and because it keeps the topic's place
+// no grab or backfill links the topic again.
 type SonarrLinks struct {
 	pool sonarrInstancesPool
 }
@@ -38,9 +40,9 @@ func scanSonarrLink(row rowScanner) (*domain.SonarrLink, error) {
 	return &l, nil
 }
 
-// Create links a topic to a series. An existing link is never replaced: it
-// returns false and changes nothing, so a later grab cannot move a topic to
-// another series.
+// Create links a topic to a series without being asked by the user. An
+// existing link, also a detached one, is never replaced: it returns false and
+// changes nothing, so a later grab cannot move a topic to another series.
 func (r *SonarrLinks) Create(ctx context.Context, l *domain.SonarrLink) (bool, error) {
 	ct, err := r.pool.Exec(ctx, `
 INSERT INTO topic_sonarr_links
@@ -56,11 +58,53 @@ ON CONFLICT (topic_id) DO NOTHING`,
 	return ct.RowsAffected() > 0, nil
 }
 
+// Assign links a topic to the series its owner chose and replaces any link it
+// had. The grab fields are cleared, because this link does not come from one.
+// ErrNotFound means the user has no such topic.
+func (r *SonarrLinks) Assign(ctx context.Context, userID uuid.UUID, l *domain.SonarrLink) error {
+	ct, err := r.pool.Exec(ctx, `
+INSERT INTO topic_sonarr_links
+    (topic_id, instance_id, series_id, tvdb_id, series_title, series_year, series_type, normalize_title)
+SELECT t.id, $3::uuid, $4::int, $5::int, $6::text, $7::int, $8::text, $9::boolean
+FROM topics t
+WHERE t.id = $1 AND t.user_id = $2
+ON CONFLICT (topic_id) DO UPDATE
+SET instance_id = EXCLUDED.instance_id, series_id = EXCLUDED.series_id, tvdb_id = EXCLUDED.tvdb_id,
+    series_title = EXCLUDED.series_title, series_year = EXCLUDED.series_year, series_type = EXCLUDED.series_type,
+    normalize_title = EXCLUDED.normalize_title, grabbed_title = '', grabbed_download_id = '',
+    detached = false, validated_at = now(), updated_at = now()`,
+		l.TopicID, userID, l.InstanceID, l.Series.ID, l.Series.TVDBID, l.Series.Title, l.Series.Year,
+		l.Series.Type, l.NormalizeTitle)
+	if err != nil {
+		return fmt.Errorf("sonarr_links: assign: %w", err)
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Detach removes a topic's link for good (see SonarrLinks). ErrNotFound means
+// the user has no such topic or the topic has no link.
+func (r *SonarrLinks) Detach(ctx context.Context, topicID, userID uuid.UUID) error {
+	ct, err := r.pool.Exec(ctx, `
+UPDATE topic_sonarr_links l SET detached = true, updated_at = now()
+FROM topics t
+WHERE l.topic_id = $1 AND NOT l.detached AND t.id = l.topic_id AND t.user_id = $2`, topicID, userID)
+	if err != nil {
+		return fmt.Errorf("sonarr_links: detach: %w", err)
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // Get reads a topic's link, ErrNotFound when it has none. Callers check that
 // the topic belongs to the user.
 func (r *SonarrLinks) Get(ctx context.Context, topicID uuid.UUID) (*domain.SonarrLink, error) {
 	l, err := scanSonarrLink(r.pool.QueryRow(ctx,
-		`SELECT `+sonarrLinkCols+` FROM topic_sonarr_links l WHERE l.topic_id = $1`, topicID))
+		`SELECT `+sonarrLinkCols+` FROM topic_sonarr_links l WHERE l.topic_id = $1 AND NOT l.detached`, topicID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -74,7 +118,7 @@ func (r *SonarrLinks) Get(ctx context.Context, topicID uuid.UUID) (*domain.Sonar
 func (r *SonarrLinks) ListForUser(ctx context.Context, userID uuid.UUID) (map[uuid.UUID]*domain.SonarrLink, error) {
 	links, err := r.list(ctx, `SELECT `+sonarrLinkCols+`
 FROM topic_sonarr_links l JOIN topics t ON t.id = l.topic_id
-WHERE t.user_id = $1`, userID)
+WHERE t.user_id = $1 AND NOT l.detached`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +134,7 @@ WHERE t.user_id = $1`, userID)
 func (r *SonarrLinks) ListStale(ctx context.Context, instanceID uuid.UUID, before time.Time, limit int) ([]*domain.SonarrLink, error) {
 	return r.list(ctx, `SELECT `+sonarrLinkCols+`
 FROM topic_sonarr_links l
-WHERE l.instance_id = $1 AND l.validated_at < $2
+WHERE l.instance_id = $1 AND l.validated_at < $2 AND NOT l.detached
 ORDER BY l.validated_at
 LIMIT $3`, instanceID, before, limit)
 }
@@ -137,7 +181,7 @@ func (r *SonarrLinks) SetNormalizeTitle(ctx context.Context, topicID, userID uui
 	ct, err := r.pool.Exec(ctx, `
 UPDATE topic_sonarr_links l SET normalize_title = $3, updated_at = now()
 FROM topics t
-WHERE l.topic_id = $1 AND t.id = l.topic_id AND t.user_id = $2`, topicID, userID, on)
+WHERE l.topic_id = $1 AND NOT l.detached AND t.id = l.topic_id AND t.user_id = $2`, topicID, userID, on)
 	if err != nil {
 		return fmt.Errorf("sonarr_links: set normalize title: %w", err)
 	}
@@ -168,8 +212,9 @@ type UnlinkedSonarrTopic struct {
 }
 
 // ListUnlinked returns Sonarr-created topics that have no link but remember a
-// grabbed infohash, oldest first, passing over the excluded ids and topics
-// that Sonarr grabbed for more than one series.
+// grabbed infohash, oldest first, passing over the excluded ids, topics whose
+// link the user removed, and topics that Sonarr grabbed for more than one
+// series.
 func (r *SonarrLinks) ListUnlinked(ctx context.Context, exclude []uuid.UUID, limit int) ([]UnlinkedSonarrTopic, error) {
 	if exclude == nil {
 		// A nil slice encodes as NULL and `id = ANY(NULL)` filters every row.

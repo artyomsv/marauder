@@ -1,0 +1,139 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { useT } from "@/i18n";
+import { api, type SonarrLink, type Topic } from "@/lib/api";
+import { QK } from "@/lib/queryKeys";
+import { Button } from "@/components/ui/button";
+import { SonarrSeriesPicker, seriesLabel, type SonarrChoice } from "./SonarrSeriesPicker";
+import { SonarrTitlePreview } from "./SonarrTitlePreview";
+import { SonarrTitleToggle } from "./SonarrTitleToggle";
+import { useSonarrLibraries } from "./useSonarrLibraries";
+
+interface SonarrLinkSectionProps {
+  topic: Topic;
+  // The client picked in the form; "" means the user's default client.
+  clientId: string;
+}
+
+// The Sonarr series of an existing topic: choose, correct or remove it, and
+// see the name a download would get. It saves on its own, because the link is
+// not part of the topic's own settings.
+export function SonarrLinkSection({ topic, clientId }: SonarrLinkSectionProps) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const libraries = useSonarrLibraries();
+  // What the server has; the topic is a snapshot from when the card opened.
+  const [link, setLink] = useState<SonarrLink | null>(topic.SonarrLink ?? null);
+  const [choosing, setChoosing] = useState(false);
+  const [choice, setChoice] = useState<SonarrChoice | null>(null);
+
+  const save = useMutation({
+    mutationFn: async (next: SonarrLink | null) => {
+      if (!next) return api.removeTopicSonarr(topic.ID);
+      return api.updateTopicSonarr(topic.ID, {
+        instance_id: next.InstanceID,
+        tvdb_id: next.Series.TVDBID,
+        normalize_title: next.NormalizeTitle,
+      });
+    },
+    onSuccess: (_, next) => {
+      setLink(next);
+      setChoosing(false);
+      setChoice(null);
+      return queryClient.invalidateQueries({ queryKey: QK.topics });
+    },
+  });
+
+  if (!link && libraries.length === 0) return null;
+
+  const saveChoice = ({ instanceId, series }: SonarrChoice) =>
+    save.mutate({
+      InstanceID: instanceId,
+      Series: {
+        ID: 0,
+        TVDBID: series.tvdb_id,
+        Title: series.title,
+        Year: series.year,
+        Type: series.type,
+      },
+      NormalizeTitle: link?.NormalizeTitle ?? false,
+    });
+  const shown = choosing
+    ? choice && { instanceId: choice.instanceId, tvdbId: choice.series.tvdb_id }
+    : link && { instanceId: link.InstanceID, tvdbId: link.Series.TVDBID };
+
+  return (
+    <section className="space-y-3 rounded-md border border-border/60 p-3" aria-label="Sonarr">
+      {choosing ? (
+        <SonarrSeriesPicker libraries={libraries} value={choice} onChange={setChoice} />
+      ) : (
+        <p className="text-sm">
+          <span className="font-medium">{t("topics.sonarrSeries.label")}: </span>
+          {link
+            ? seriesLabel({ title: link.Series.Title, year: link.Series.Year })
+            : t("topics.sonarrSeries.none")}
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {choosing ? (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!choice || save.isPending}
+              onClick={() => choice && saveChoice(choice)}
+            >
+              {t("topics.sonarrSeries.save")}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setChoosing(false)}>
+              {t("topics.sonarrSeries.cancel")}
+            </Button>
+          </>
+        ) : (
+          <>
+            {libraries.length > 0 && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setChoosing(true)}>
+                {t(link ? "topics.sonarrSeries.change" : "topics.sonarrSeries.choose")}
+              </Button>
+            )}
+            {link && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={save.isPending}
+                onClick={() => save.mutate(null)}
+              >
+                {t("topics.sonarrSeries.remove")}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+      {save.isError && (
+        <p role="alert" className="text-xs text-destructive">
+          {t("topics.sonarrSeries.failed")}
+        </p>
+      )}
+
+      {link && !choosing && (
+        <SonarrTitleToggle
+          key={`${link.InstanceID}:${link.Series.TVDBID}`}
+          topicId={topic.ID}
+          clientId={clientId}
+          link={link}
+          onSaved={(on) => setLink({ ...link, NormalizeTitle: on })}
+        />
+      )}
+      {shown && (
+        <SonarrTitlePreview
+          topicId={topic.ID}
+          instanceId={shown.instanceId}
+          tvdbId={shown.tvdbId}
+        />
+      )}
+    </section>
+  );
+}

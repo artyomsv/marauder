@@ -7,6 +7,7 @@ import { QK } from "@/lib/queryKeys";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
+import { SonarrNewTopicFields, type NewTopicSonarr } from "./SonarrNewTopicFields";
 import { TopicForm, type TopicFormValues } from "./TopicForm";
 import { TrackerSearch } from "./TrackerSearch";
 import { DEFAULT_CHECK_INTERVAL_SEC } from "@/lib/check-interval";
@@ -45,6 +46,8 @@ const EMPTY: TopicFormValues = {
   followTrackerTitle: false,
 };
 
+const NO_SERIES: NewTopicSonarr = { choice: null, normalizeTitle: false };
+
 type AddMode = "url" | "search";
 
 interface ModeTabProps {
@@ -80,6 +83,7 @@ export function AddTopicCard({ onClose, onCreated }: AddTopicCardProps) {
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<AddMode>("url");
   const [prefillUrl, setPrefillUrl] = useState("");
+  const [sonarr, setSonarr] = useState<NewTopicSonarr>(NO_SERIES);
 
   // The instance default seeds the follow-the-tracker-title toggle, so a
   // fresh topic starts where the admin configured it unless the user says
@@ -113,6 +117,13 @@ export function AddTopicCard({ onClose, onCreated }: AddTopicCardProps) {
         folder_name_mode: v.folderNameMode,
         folder_name: v.folderNameMode === "custom" ? v.folderName : undefined,
         follow_tracker_title: v.followTrackerTitle,
+        sonarr: sonarr.choice
+          ? {
+              instance_id: sonarr.choice.instanceId,
+              tvdb_id: sonarr.choice.series.tvdb_id,
+              normalize_title: sonarr.normalizeTitle,
+            }
+          : undefined,
       }),
     onSuccess: () => onCreated(),
     onError: (err) => setError(err instanceof Error ? err.message : "Failed"),
@@ -143,6 +154,8 @@ export function AddTopicCard({ onClose, onCreated }: AddTopicCardProps) {
           <TrackerSearch
             onSelect={(url) => {
               setPrefillUrl(url);
+              // Another release, so the series chosen for the last one is void.
+              setSonarr(NO_SERIES);
               setMode("url");
             }}
           />
@@ -168,6 +181,9 @@ export function AddTopicCard({ onClose, onCreated }: AddTopicCardProps) {
               setError(null);
               create.mutate(v);
             }}
+            renderExtra={(clientId) => (
+              <SonarrNewTopicFields value={sonarr} onChange={setSonarr} clientId={clientId} />
+            )}
           />
         </div>
       </Card>

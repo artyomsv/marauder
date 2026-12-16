@@ -17,6 +17,7 @@ import { CheckIntervalSelect } from "./CheckIntervalSelect";
 import { UpdatePolicyFields } from "./UpdatePolicyFields";
 import { FolderNameFields, type FolderNameMode, type FolderNameValue } from "./FolderNameFields";
 import { TitleSyncToggle } from "./TitleSyncToggle";
+import { TopicCredentialHint } from "./TopicCredentialHint";
 import { useUnsupportedClient } from "./useUnsupportedClient";
 
 // Shape of GET /trackers/match. Drives which optional sections the form
@@ -115,7 +116,7 @@ interface TopicFormProps {
   error: string | null;
   onClose: () => void;
   onSubmit: (values: TopicFormValues) => void;
-  // Extra settings that save on their own; gets the client picked in the form.
+  // Settings outside TopicFormValues; gets the client picked in the form.
   renderExtra?: (clientId: string) => ReactNode;
 }
 
@@ -505,37 +506,7 @@ export function TopicForm({
         />
       )}
 
-      {match?.requires_credentials && !hasCredential && (
-        <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-          This tracker requires login credentials.{" "}
-          <a
-            href="/accounts"
-            className="font-semibold underline-offset-4 hover:underline"
-          >
-            Add a {match.display_name} account →
-          </a>
-        </div>
-      )}
-
-      {match?.credentials_optional && !hasCredential && (
-        <div className="rounded-md border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-          Works without an account. Optionally{" "}
-          <a
-            href="/accounts"
-            className="font-semibold underline-offset-4 hover:underline"
-          >
-            add a {match.display_name} account →
-          </a>{" "}
-          to enable .torrent downloads.
-        </div>
-      )}
-
-      {(match?.requires_credentials || match?.credentials_optional) &&
-        hasCredential && (
-          <div className="rounded-md border border-success/40 bg-success/10 px-3 py-2 text-xs text-success">
-            ✓ Using your {match.display_name} account.
-          </div>
-        )}
+      {match && <TopicCredentialHint match={match} hasCredential={hasCredential} />}
 
       <div className="space-y-2 rounded-md border border-border/60 bg-muted/20 p-3">
         <label className="flex items-center gap-2 text-sm font-medium text-foreground">

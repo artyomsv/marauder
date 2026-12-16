@@ -38,6 +38,10 @@ func (f fakeLinksReader) SetNormalizeTitle(context.Context, uuid.UUID, uuid.UUID
 	return f.err
 }
 
+func (f fakeLinksReader) Assign(context.Context, uuid.UUID, *domain.SonarrLink) error { return f.err }
+
+func (f fakeLinksReader) Detach(context.Context, uuid.UUID, uuid.UUID) error { return f.err }
+
 // listedTopicStore returns one topic from ListForUser.
 type listedTopicStore struct {
 	fakeTopicStore

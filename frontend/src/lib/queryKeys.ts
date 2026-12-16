@@ -39,6 +39,12 @@ export const QK = {
   sonarrInstances: ["sonarr-instances"] as const,
   sonarrInstance: (id: string) => ["sonarr-instances", id] as const,
 
+  // /sonarr/series — the series of the user's own Sonarr instances, and
+  // /topics/{id}/sonarr/preview — the name a topic's torrent would get.
+  sonarrSeries: ["sonarr-series"] as const,
+  sonarrPreview: (topicId: string, instanceId: string, tvdbId: number) =>
+    ["sonarr-preview", topicId, instanceId, tvdbId] as const,
+
   // /trackers/match?url=… lookup. Used by Topics AddTopicCard to
   // detect which plugin handles a pasted URL.
   trackerMatch: (url: string) => ["tracker-match", url] as const,
