@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -82,13 +83,14 @@ func TestTopicsUpdateSonarr_ChosenSeries(t *testing.T) {
 		status   int
 		stored   bool
 	}{
-		"linked":           {choice, nil, nil, http.StatusNoContent, true},
-		"not my topic":     {choice, nil, repo.ErrNotFound, http.StatusNotFound, true},
-		"database down":    {choice, nil, errInternalHost, http.StatusInternalServerError, true},
-		"unknown instance": {choice, sonarr.ErrUnknownInstance, nil, http.StatusUnprocessableEntity, false},
-		"unknown series":   {choice, sonarr.ErrUnknownSeries, nil, http.StatusUnprocessableEntity, false},
-		"sonarr down":      {choice, errInternalHost, nil, http.StatusBadGateway, false},
-		"half a choice":    {map[string]any{"tvdb_id": 700, "normalize_title": true}, nil, nil, http.StatusBadRequest, false},
+		"linked":              {choice, nil, nil, http.StatusNoContent, true},
+		"not my topic":        {choice, nil, repo.ErrNotFound, http.StatusNotFound, true},
+		"database down":       {choice, nil, errInternalHost, http.StatusInternalServerError, true},
+		"unknown instance":    {choice, sonarr.ErrUnknownInstance, nil, http.StatusUnprocessableEntity, false},
+		"unknown series":      {choice, sonarr.ErrUnknownSeries, nil, http.StatusUnprocessableEntity, false},
+		"sonarr down":         {choice, errInternalHost, nil, http.StatusBadGateway, false},
+		"settings unreadable": {choice, fmt.Errorf("%w: %w", sonarr.ErrInstances, errInternalHost), nil, http.StatusInternalServerError, false},
+		"half a choice":       {map[string]any{"tvdb_id": 700, "normalize_title": true}, nil, nil, http.StatusBadRequest, false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

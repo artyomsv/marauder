@@ -20,11 +20,13 @@ import (
 // libraryTimeout bounds one request of a user who waits for the answer.
 const libraryTimeout = 15 * time.Second
 
-// Errors of Library.Find and Library.Preview about the user's choice. Every
-// other error means that Marauder or Sonarr could not answer.
+// Errors of Library. The first two are about the user's choice, ErrInstances
+// means that Marauder could not read its own settings. Every other error means
+// that Sonarr did not answer.
 var (
 	ErrUnknownInstance = errors.New("no such Sonarr instance")
 	ErrUnknownSeries   = errors.New("sonarr does not have this series")
+	ErrInstances       = errors.New("read sonarr instances")
 )
 
 // libraryInstances lists the enabled instances. *repo.SonarrInstances
@@ -67,7 +69,7 @@ type InstanceLibrary struct {
 func (l *Library) owned(ctx context.Context, userID uuid.UUID) ([]domain.SonarrInstance, error) {
 	all, err := l.instances.ListEnabled(ctx, l.master)
 	if err != nil {
-		return nil, fmt.Errorf("list sonarr instances: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrInstances, err)
 	}
 	var out []domain.SonarrInstance
 	var firstAdmin *domain.User
@@ -78,7 +80,7 @@ func (l *Library) owned(ctx context.Context, userID uuid.UUID) ([]domain.SonarrI
 		if inst.OwnerUserID == nil {
 			if firstAdmin == nil {
 				if firstAdmin, err = l.admin.GetInitialAdmin(ctx); err != nil {
-					return nil, fmt.Errorf("resolve sonarr instance owner: %w", err)
+					return nil, fmt.Errorf("%w: resolve owner: %w", ErrInstances, err)
 				}
 			}
 			inst.OwnerUserID = &firstAdmin.ID

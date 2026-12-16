@@ -115,3 +115,23 @@ func TestLibrary_Preview(t *testing.T) {
 		t.Errorf("unknown instance: %v", err)
 	}
 }
+
+// A failure of our own storage must not look like a Sonarr outage.
+func TestLibrary_OwnFailureIsNotSonarrs(t *testing.T) {
+	down := errors.New("db down")
+	lib := NewLibrary(zerolog.Nop(), nil, fakeLibraryInstances{err: down}, fakeAdmin{})
+	if _, err := lib.Find(context.Background(), uuid.New(), uuid.New(), 700); !errors.Is(err, ErrInstances) || !errors.Is(err, down) {
+		t.Errorf("Find: %v, want ErrInstances with its cause", err)
+	}
+
+	noOwner := baseInstance("http://127.0.0.1:1", uuid.New())
+	noOwner.OwnerUserID = nil
+	lib = NewLibrary(zerolog.Nop(), nil, fakeLibraryInstances{list: []domain.SonarrInstance{noOwner}}, failingAdmin{down})
+	if _, err := lib.List(context.Background(), uuid.New()); !errors.Is(err, ErrInstances) {
+		t.Errorf("List without a known owner: %v, want ErrInstances", err)
+	}
+}
+
+type failingAdmin struct{ err error }
+
+func (f failingAdmin) GetInitialAdmin(context.Context) (*domain.User, error) { return nil, f.err }

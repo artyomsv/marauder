@@ -84,13 +84,16 @@ func toSonarrSeriesView(s domain.SonarrSeries) sonarrSeriesView {
 }
 
 // sonarrChoiceProblem maps a library error to a response. The cause of the
-// last case is logged and not sent: it can name an internal host.
+// last two is logged and not sent: it can name an internal host.
 func (h *Topics) sonarrChoiceProblem(err error) *problem.Error {
 	switch {
 	case errors.Is(err, sonarr.ErrUnknownInstance):
 		return problem.ErrUnprocessable("this Sonarr instance is not available to you")
 	case errors.Is(err, sonarr.ErrUnknownSeries):
 		return problem.ErrUnprocessable("this Sonarr instance does not have the series")
+	case errors.Is(err, sonarr.ErrInstances):
+		h.Log.Error().Err(err).Msg("read sonarr instances failed")
+		return problem.ErrInternal("could not read the Sonarr instances")
 	}
 	h.Log.Warn().Err(err).Msg("read sonarr series failed")
 	return problem.ErrBadGateway("Sonarr did not answer")
