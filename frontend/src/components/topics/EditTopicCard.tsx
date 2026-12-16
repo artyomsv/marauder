@@ -104,10 +104,12 @@ export function EditTopicCard({ topic, onClose, onSaved }: EditTopicCardProps) {
             setError(null);
             update.mutate(v);
           }}
+          renderExtra={(clientId) =>
+            topic.SonarrLink && (
+              <SonarrTitleToggle topicId={topic.ID} clientId={clientId} link={topic.SonarrLink} />
+            )
+          }
         />
-        {topic.SonarrLink && (
-          <SonarrTitleToggle topicId={topic.ID} clientId={topic.ClientID} link={topic.SonarrLink} />
-        )}
       </Card>
     </motion.div>
   );

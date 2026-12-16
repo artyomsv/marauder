@@ -3,7 +3,7 @@ import { useTitleUnsupportedClient } from "@/components/topics/useTitleUnsupport
 
 interface SonarrNormalizeTitleFieldProps {
   checked: boolean;
-  // The instance's default client; "" means the user's default client.
+  // The instance's default client; "" means the default client of its owner.
   clientId: string;
   onChange: (value: boolean) => void;
 }
@@ -15,7 +15,10 @@ export function SonarrNormalizeTitleField({
   onChange,
 }: SonarrNormalizeTitleFieldProps) {
   const t = useT();
-  const unsupported = useTitleUnsupportedClient(clientId);
+  // Another admin may own the instance, and their default client is not known
+  // here, so only an explicitly chosen client can disable the switch.
+  const viewerClient = useTitleUnsupportedClient(clientId);
+  const unsupported = clientId ? viewerClient : null;
   return (
     <div className="space-y-1">
       <label className="flex items-center gap-2 text-sm font-medium text-foreground">

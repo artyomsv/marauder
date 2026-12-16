@@ -16,7 +16,7 @@ const mockApi = api as unknown as {
   updateTopicSonarr: ReturnType<typeof vi.fn>;
 };
 
-function show(normalizeTitle: boolean, clientId: string | null = "c1") {
+function show(normalizeTitle: boolean, clientId = "c1") {
   const link = {
     InstanceID: "TEST-1",
     Series: { ID: 7, TVDBID: 700, Title: "TEST Show", Year: 1970, Type: "standard" },
@@ -74,7 +74,7 @@ describe("SonarrTitleToggle", () => {
   });
 
   it("is disabled when the default client cannot name torrents", async () => {
-    const box = show(false, null);
+    const box = show(false, "");
     expect(await screen.findByText(/Box B/)).toBeInTheDocument();
     expect(box).toBeDisabled();
   });

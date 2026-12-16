@@ -13,7 +13,7 @@ interface ClientRow {
 
 // Name of the client that receives the torrents when it cannot name them for
 // Sonarr, else null. An empty clientId means the user's default client.
-export function useTitleUnsupportedClient(clientId: string | null): string | null {
+export function useTitleUnsupportedClient(clientId: string): string | null {
   const { data } = useQuery({
     queryKey: QK.clients,
     queryFn: () => api.get<{ clients: ClientRow[] | null }>("/clients"),

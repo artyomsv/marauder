@@ -15,6 +15,7 @@ vi.mock("@/lib/api", async () => {
       testSonarrInstance: vi.fn(),
       getClientCategories: vi.fn(),
       getSettings: vi.fn(),
+      get: vi.fn(),
     },
   };
 });
@@ -29,6 +30,7 @@ const mockApi = api as unknown as {
   testSonarrInstance: ReturnType<typeof vi.fn>;
   getClientCategories: ReturnType<typeof vi.fn>;
   getSettings: ReturnType<typeof vi.fn>;
+  get: ReturnType<typeof vi.fn>;
 };
 
 const editableInstance = {
@@ -59,6 +61,13 @@ function wrap(node: ReactNode) {
 describe("SonarrInstanceForm", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockApi.get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === "/clients"
+          ? { clients: [{ id: "c9", display_name: "Box B", client_name: "transmission", is_default: true }] }
+          : { clients: [{ name: "transmission", supports_title: false }] },
+      ),
+    );
     mockApi.getSettings.mockResolvedValue({ default_follow_tracker_title: false, default_replace_on_update: true, default_replace_delete_data: false });
   });
 
@@ -78,6 +87,26 @@ describe("SonarrInstanceForm", () => {
     expect(body.name).toBe("Anime");
     expect(body.api_key).toBe("");
     await waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
+
+  it.each([
+    ["c9", true],
+    // The owner's default client is not known to another admin.
+    [null, false],
+  ])("with client %s the name-for-Sonarr switch is disabled: %s", async (clientId, disabled) => {
+    wrap(
+      <SonarrInstanceForm
+        initial={{ ...editableInstance, default_client_id: clientId }}
+        clients={[]}
+        trackers={[]}
+        onDone={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const box = screen.getByLabelText(/names Sonarr can read/i);
+    await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(2));
+    if (disabled) await waitFor(() => expect(box).toBeDisabled());
+    else expect(box).toBeEnabled();
   });
 
   it("sends the name-for-Sonarr setting", async () => {

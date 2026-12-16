@@ -33,6 +33,7 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 	instanceID := seedSonarrInstance(t, instances, owner)
 	topic := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{
 		"source": "sonarr", domain.TopicExtraSonarrInfoHash: "abc", domain.TopicExtraSonarrSourceTitle: "TEST grab",
+		domain.TopicExtraSonarrNormalizeTitle: "true",
 	})
 	manual := seedTopic(t, pool, owner, domain.TopicStatusActive, nil)
 	noHash := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{"source": "sonarr"})
@@ -54,9 +55,15 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 		return out
 	}
 	got := unlinked()
-	want := UnlinkedSonarrTopic{TopicID: topic.ID, UserID: owner, Infohash: "abc", GrabbedTitle: "TEST grab"}
+	want := UnlinkedSonarrTopic{TopicID: topic.ID, UserID: owner, Infohash: "abc", GrabbedTitle: "TEST grab", NormalizeTitle: true}
 	if got[topic.ID] != want {
 		t.Errorf("unlinked = %+v, want %+v", got[topic.ID], want)
+	}
+	plain := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{
+		"source": "sonarr", domain.TopicExtraSonarrInfoHash: "fed",
+	})
+	if u, ok := unlinked()[plain.ID]; !ok || u.NormalizeTitle {
+		t.Errorf("topic without a title choice = %+v, %v; want it listed with the choice off", u, ok)
 	}
 	if _, ok := got[manual.ID]; ok {
 		t.Error("a topic added by hand was offered for linking")

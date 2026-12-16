@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 
@@ -115,6 +115,8 @@ interface TopicFormProps {
   error: string | null;
   onClose: () => void;
   onSubmit: (values: TopicFormValues) => void;
+  // Extra settings that save on their own; gets the client picked in the form.
+  renderExtra?: (clientId: string) => ReactNode;
 }
 
 // Shared add/edit form for a topic. Owns the tracker-match / season-catalog
@@ -130,6 +132,7 @@ export function TopicForm({
   error,
   onClose,
   onSubmit,
+  renderExtra,
 }: TopicFormProps) {
   const t = useT();
   const isEdit = mode === "edit";
@@ -657,6 +660,8 @@ export function TopicForm({
           setDelivery((d) => ({ ...d, checkIntervalSec: v }));
         }}
       />
+
+      {renderExtra?.(delivery.clientId)}
 
       {error && (
         <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">

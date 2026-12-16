@@ -495,3 +495,40 @@ func TestPoller_TitleDefaultAppliesToNewTopicsOnly(t *testing.T) {
 		}
 	}
 }
+
+// The link could not be stored with the topic. Both ways to link it later, the
+// backfill and another grab, must keep the choice it was created with.
+func TestPoller_TitleDefaultSurvivesAFailedLink(t *testing.T) {
+	owner := uuid.New()
+	grab := HistoryRecord{
+		ID: 1, Date: time.Now().UTC(), EventType: "grabbed", DownloadID: "ABC", Series: testSeries(7, 700, "TEST Show"),
+		Data: HistoryData{NzbInfoURL: fakeURL, TorrentInfoHash: "abc"},
+	}
+	srv, _ := grabsServer(t, http.StatusOK, grab)
+	inst := baseInstance(srv.URL, owner)
+	inst.DefaultNormalizeTitle = true
+	ts, links := &fakeTopics{}, &fakeLinks{createErr: errors.New("db down")}
+	p := newTestPoller(&fakeInstances{}, fakeAdmin{}, ts).WithLinks(links)
+	p.processURL(context.Background(), inst, owner, grab)
+	if len(ts.created) != 1 || len(links.rows) != 0 {
+		t.Fatalf("created %d topics and %d links, want 1 and 0", len(ts.created), len(links.rows))
+	}
+	topic := ts.created[0]
+	if topic.Extra[domain.TopicExtraSonarrNormalizeTitle] != "true" {
+		t.Fatalf("the choice was not kept with the topic: %v", topic.Extra)
+	}
+
+	links.createErr = nil
+	inst.DefaultNormalizeTitle = false // a later change of the default must not matter
+	p.processURL(context.Background(), inst, owner, grab)
+	if l := links.rows[topic.ID]; l == nil || !l.NormalizeTitle {
+		t.Errorf("linked by a later grab: %+v, want the title setting on", l)
+	}
+
+	links.rows = nil
+	links.unlinked = []repo.UnlinkedSonarrTopic{{TopicID: topic.ID, UserID: owner, Infohash: "abc", NormalizeTitle: true}}
+	p.linkOlderTopics(context.Background(), []domain.SonarrInstance{inst}, time.Now(), time.Now().Add(linkBudget))
+	if l := links.rows[topic.ID]; l == nil || !l.NormalizeTitle {
+		t.Errorf("linked by the backfill: %+v, want the title setting on", l)
+	}
+}

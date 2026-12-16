@@ -8,13 +8,14 @@ import { useTitleUnsupportedClient } from "./useTitleUnsupportedClient";
 
 interface SonarrTitleToggleProps {
   topicId: string;
-  clientId: string | null;
+  // The client picked in the form; "" means the user's default client.
+  clientId: string;
   link: SonarrLink;
 }
 
 // Whether the topic's torrents get a name Sonarr can read. It has its own
 // endpoint because it belongs to the series link, not to the topic, so it saves
-// on change instead of with the form above it.
+// on change instead of with the form around it.
 export function SonarrTitleToggle({ topicId, clientId, link }: SonarrTitleToggleProps) {
   const t = useT();
   const queryClient = useQueryClient();
@@ -32,7 +33,7 @@ export function SonarrTitleToggle({ topicId, clientId, link }: SonarrTitleToggle
   });
 
   return (
-    <div className="space-y-1 border-t border-border/50 p-5">
+    <div className="space-y-1">
       <label className="flex items-center gap-2 text-sm font-medium text-foreground">
         <input
           type="checkbox"

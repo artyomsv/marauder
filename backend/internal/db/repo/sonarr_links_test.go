@@ -86,8 +86,8 @@ func TestSonarrLinks_Get_NotFoundMapped(t *testing.T) {
 // A nil exclude list must not reach Postgres as NULL: `id = ANY(NULL)` would
 // filter out every row.
 func TestSonarrLinks_ListUnlinked_NilExcludeIsEmpty(t *testing.T) {
-	want := UnlinkedSonarrTopic{TopicID: uuid.New(), UserID: uuid.New(), Infohash: "abc", GrabbedTitle: "TEST grab"}
-	fp := &fakeLinksPool{fakeSonarrPool: fakeSonarrPool{rows: [][]any{{want.TopicID, want.UserID, want.Infohash, want.GrabbedTitle}}}}
+	want := UnlinkedSonarrTopic{TopicID: uuid.New(), UserID: uuid.New(), Infohash: "abc", GrabbedTitle: "TEST grab", NormalizeTitle: true}
+	fp := &fakeLinksPool{fakeSonarrPool: fakeSonarrPool{rows: [][]any{{want.TopicID, want.UserID, want.Infohash, want.GrabbedTitle, want.NormalizeTitle}}}}
 	got, err := (&SonarrLinks{pool: fp}).ListUnlinked(context.Background(), nil, 5)
 	if err != nil || len(got) != 1 || got[0] != want {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)

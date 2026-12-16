@@ -163,6 +163,8 @@ type UnlinkedSonarrTopic struct {
 	UserID       uuid.UUID
 	Infohash     string
 	GrabbedTitle string
+	// NormalizeTitle is the title choice the topic was created with.
+	NormalizeTitle bool
 }
 
 // ListUnlinked returns Sonarr-created topics that have no link but remember a
@@ -175,7 +177,8 @@ func (r *SonarrLinks) ListUnlinked(ctx context.Context, exclude []uuid.UUID, lim
 	}
 	rows, err := r.pool.Query(ctx, `
 SELECT t.id, t.user_id, t.extra->>'`+domain.TopicExtraSonarrInfoHash+`',
-       COALESCE(t.extra->>'`+domain.TopicExtraSonarrSourceTitle+`', '')
+       COALESCE(t.extra->>'`+domain.TopicExtraSonarrSourceTitle+`', ''),
+       COALESCE(t.extra->>'`+domain.TopicExtraSonarrNormalizeTitle+`', '') = 'true'
 FROM topics t
 WHERE t.extra->>'source' = 'sonarr'
   AND COALESCE(t.extra->>'`+domain.TopicExtraSonarrInfoHash+`', '') <> ''
@@ -191,7 +194,7 @@ LIMIT $2`, exclude, limit)
 	var out []UnlinkedSonarrTopic
 	for rows.Next() {
 		var t UnlinkedSonarrTopic
-		if serr := rows.Scan(&t.TopicID, &t.UserID, &t.Infohash, &t.GrabbedTitle); serr != nil {
+		if serr := rows.Scan(&t.TopicID, &t.UserID, &t.Infohash, &t.GrabbedTitle, &t.NormalizeTitle); serr != nil {
 			return nil, fmt.Errorf("sonarr_links: scan unlinked: %w", serr)
 		}
 		out = append(out, t)
