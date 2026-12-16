@@ -64,9 +64,15 @@ update is a new torrent, and Sonarr must recognise that one by its **name in
 the download client**. A localized name fails with "Series title mismatch;
 automatic import is not possible".
 
-Turn on **Give updated torrents names Sonarr can read** in the Sonarr instance,
-or for one topic in its edit card. For topics with a linked series, Marauder
-then names each torrent when it adds it, for example:
+It is off by default:
+
+- **New topics:** turn on **New topics: give torrents names Sonarr can read** in
+  the Sonarr instance. It applies to topics this instance creates from then on
+  and never changes a topic that already exists.
+- **An existing topic:** turn it on in the topic's edit card. The topic needs a
+  linked series.
+
+Marauder then names each torrent when it adds it, for example:
 
 | | |
 |---|---|

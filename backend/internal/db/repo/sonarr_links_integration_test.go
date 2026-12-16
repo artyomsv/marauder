@@ -78,7 +78,7 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 	first := domain.SonarrLink{
 		TopicID: topic.ID, InstanceID: instanceID,
 		Series:       domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show", Year: 1970, Type: "anime"},
-		GrabbedTitle: "TEST grab", GrabbedDownloadID: "ABC",
+		GrabbedTitle: "TEST grab", GrabbedDownloadID: "ABC", NormalizeTitle: true,
 	}
 	if created, err := links.Create(ctx, &first); err != nil || !created {
 		t.Fatalf("create = %v, %v", created, err)
@@ -125,19 +125,18 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 		t.Errorf("ListForUser = %+v", byTopic)
 	}
 
-	// The per-topic title choice: only the owner sets it, and nil clears it.
-	on := true
-	if err := links.SetNormalizeTitle(ctx, topic.ID, uuid.New(), &on); !errors.Is(err, ErrNotFound) {
+	// Only the owner changes the topic's title choice.
+	if err := links.SetNormalizeTitle(ctx, topic.ID, uuid.New(), false); !errors.Is(err, ErrNotFound) {
 		t.Errorf("another user set the title choice: %v", err)
 	}
-	for _, want := range []*bool{&on, nil} {
-		if err := links.SetNormalizeTitle(ctx, topic.ID, owner, want); err != nil {
-			t.Fatal(err)
-		}
-		l, err := links.Get(ctx, topic.ID)
-		if err != nil || (l.NormalizeTitle == nil) != (want == nil) {
-			t.Errorf("title choice = %v, %v; want %v", l, err, want)
-		}
+	if l, err := links.Get(ctx, topic.ID); err != nil || !l.NormalizeTitle {
+		t.Errorf("title choice = %+v, %v; want it unchanged", l, err)
+	}
+	if err := links.SetNormalizeTitle(ctx, topic.ID, owner, false); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := links.Get(ctx, topic.ID); err != nil || l.NormalizeTitle {
+		t.Errorf("title choice = %+v, %v; want off", l, err)
 	}
 	// The instance default starts off and round-trips.
 	inst, err := instances.Get(ctx, testMasterKey(t), instanceID)
@@ -147,6 +146,9 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 	inst.DefaultNormalizeTitle = true
 	if got, err := instances.Update(ctx, testMasterKey(t), instanceID, *inst); err != nil || !got.DefaultNormalizeTitle {
 		t.Errorf("updated instance = %+v, %v; want the title default on", got, err)
+	}
+	if l, err := links.Get(ctx, topic.ID); err != nil || l.NormalizeTitle {
+		t.Errorf("the instance default changed an existing topic: %+v, %v", l, err)
 	}
 
 	if stale, err := links.ListStale(ctx, instanceID, time.Now().Add(-time.Hour), 10); err != nil || len(stale) != 0 {

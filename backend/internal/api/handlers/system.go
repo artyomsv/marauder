@@ -126,7 +126,10 @@ func listClientInfos(items []registry.Client) []map[string]any {
 		_, selects := c.(registry.WithFileSelection)
 		// Renaming reads the current folder through the file list (issue #225).
 		_, renames := c.(registry.WithRename)
+		// Naming a torrent on add (artyomsv/marauder#283).
+		_, titles := c.(registry.WithTitle)
 		out = append(out, map[string]any{
+			"supports_title":          titles,
 			"name":                    c.Name(),
 			"display_name":            c.DisplayName(),
 			"supports_file_selection": selects,

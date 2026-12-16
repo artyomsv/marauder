@@ -360,8 +360,8 @@ type SonarrInstance struct {
 	DefaultReplaceOnUpdate   *bool
 	DefaultReplaceDeleteData *bool
 	UpdateExisting           bool
-	// DefaultNormalizeTitle names the torrents of linked topics so Sonarr can
-	// match them. A live default: a topic without its own choice follows it.
+	// DefaultNormalizeTitle is SonarrLink.NormalizeTitle for the topics this
+	// instance creates; existing topics keep theirs.
 	DefaultNormalizeTitle bool
 	OwnerUserID           *uuid.UUID
 	LastSeenAt            *time.Time // history-poll cursor
@@ -390,9 +390,8 @@ type SonarrLink struct {
 	// GrabbedTitle and GrabbedDownloadID identify the grab the link came from.
 	GrabbedTitle      string
 	GrabbedDownloadID string
-	// NormalizeTitle overrides SonarrInstance.DefaultNormalizeTitle for this
-	// topic; nil follows the instance.
-	NormalizeTitle *bool
+	// NormalizeTitle gives the topic's torrents a name Sonarr can match.
+	NormalizeTitle bool
 	// ValidatedAt is when the series was last looked up in Sonarr.
 	ValidatedAt time.Time
 }

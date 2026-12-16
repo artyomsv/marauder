@@ -109,10 +109,9 @@ func TestSonarrLinks_RefreshSeries_IsGuardedByIdentity(t *testing.T) {
 }
 
 func TestSonarrLinks_SetNormalizeTitle_NoRowIsNotFound(t *testing.T) {
-	on := true
 	for tag, want := range map[string]error{"UPDATE 1": nil, "UPDATE 0": ErrNotFound} {
 		r := &SonarrLinks{pool: &fakeLinksPool{tag: tag}}
-		if err := r.SetNormalizeTitle(context.Background(), uuid.New(), uuid.New(), &on); !errors.Is(err, want) {
+		if err := r.SetNormalizeTitle(context.Background(), uuid.New(), uuid.New(), true); !errors.Is(err, want) {
 			t.Errorf("%s: err = %v, want %v", tag, err, want)
 		}
 	}
@@ -129,7 +128,7 @@ func TestSonarrLinks_ErrorsAreReturned(t *testing.T) {
 		"ListStale":         func() error { _, err := r.ListStale(ctx, id, time.Now(), 1); return err },
 		"ListUnlinked":      func() error { _, err := r.ListUnlinked(ctx, nil, 1); return err },
 		"RefreshSeries":     func() error { return r.RefreshSeries(ctx, id, id, domain.SonarrSeries{}) },
-		"SetNormalizeTitle": func() error { return r.SetNormalizeTitle(ctx, id, id, nil) },
+		"SetNormalizeTitle": func() error { return r.SetNormalizeTitle(ctx, id, id, true) },
 		"MarkValidated":     func() error { return r.MarkValidated(ctx, id) },
 	}
 	for name, call := range calls {

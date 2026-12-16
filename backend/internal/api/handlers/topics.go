@@ -54,7 +54,7 @@ type deliveriesStore interface {
 type sonarrLinksStore interface {
 	ListForUser(ctx context.Context, userID uuid.UUID) (map[uuid.UUID]*domain.SonarrLink, error)
 	Get(ctx context.Context, topicID uuid.UUID) (*domain.SonarrLink, error)
-	SetNormalizeTitle(ctx context.Context, topicID, userID uuid.UUID, on *bool) error
+	SetNormalizeTitle(ctx context.Context, topicID, userID uuid.UUID, on bool) error
 }
 
 // clientsLookup is the consumer seam over *repo.Clients used to resolve a
@@ -745,8 +745,8 @@ func (h *Topics) setStatus(w http.ResponseWriter, r *http.Request, status domain
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// updateSonarrReq is the body of PUT /topics/{id}/sonarr. A null (or absent)
-// normalize_title follows the Sonarr instance.
+// updateSonarrReq is the body of PUT /topics/{id}/sonarr. The pointer tells an
+// absent field, which is refused, from an explicit false.
 type updateSonarrReq struct {
 	NormalizeTitle *bool `json:"normalize_title"`
 }
@@ -770,12 +770,17 @@ func (h *Topics) UpdateSonarr(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, h.BaseURL, problem.ErrBadRequest("invalid JSON"))
 		return
 	}
-	if err := h.Links.SetNormalizeTitle(r.Context(), id, uid, req.NormalizeTitle); err != nil {
+	if req.NormalizeTitle == nil {
+		problem.Write(w, r, h.BaseURL, problem.ErrBadRequest("normalize_title is required"))
+		return
+	}
+	if err := h.Links.SetNormalizeTitle(r.Context(), id, uid, *req.NormalizeTitle); err != nil {
 		if errors.Is(err, repo.ErrNotFound) {
 			problem.Write(w, r, h.BaseURL, problem.ErrNotFound("topic has no linked Sonarr series"))
 			return
 		}
-		problem.Write(w, r, h.BaseURL, problem.ErrInternal(err.Error()))
+		h.Log.Error().Err(err).Str("topic_id", id.String()).Msg("store sonarr title setting failed")
+		problem.Write(w, r, h.BaseURL, problem.ErrInternal("could not save the Sonarr setting"))
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -27,7 +27,6 @@ func (f fakeTitleInstances) Get(context.Context, *crypto.MasterKey, uuid.UUID) (
 }
 
 func TestTitler_ReleaseTitle(t *testing.T) {
-	on, off := true, false
 	match := ParseResult{Series: testSeries(7, 700, "TEST Show"), Episode: &ParsedEpisode{SeasonNumber: 4, EpisodeNumbers: []int{1, 2}}}
 	other := match
 	other.Series = testSeries(9, 900, "TEST Show")
@@ -36,8 +35,7 @@ func TestTitler_ReleaseTitle(t *testing.T) {
 	const plain = "TEST Show S04E01-E02 1080p"
 
 	type setup struct {
-		instanceOn bool
-		choice     *bool
+		off        bool
 		disabled   bool
 		seriesType string
 		noClient   bool
@@ -50,21 +48,19 @@ func TestTitler_ReleaseTitle(t *testing.T) {
 		setup
 		title, result string
 	}{
-		"on":                          {setup{instanceOn: true, answers: map[string]ParseResult{plain: match}}, plain, TitleSet},
-		"off by default":              {setup{}, "", ""},
-		"topic turns it on":           {setup{choice: &on, answers: map[string]ParseResult{plain: match}}, plain, TitleSet},
-		"topic turns it off":          {setup{instanceOn: true, choice: &off}, "", ""},
-		"instance is paused":          {setup{instanceOn: true, disabled: true}, "", ""},
-		"client cannot name":          {setup{instanceOn: true, noClient: true}, "", TitleNoClient},
-		"anime numbering":             {setup{instanceOn: true, seriesType: "anime"}, "", TitleNumbering},
-		"no episode tokens":           {setup{instanceOn: true, files: []string{"01.mkv"}}, "", TitleNoEpisodes},
-		"sonarr knows no such name":   {setup{instanceOn: true}, "", TitleMismatch},
-		"sonarr means another show":   {setup{instanceOn: true, answers: map[string]ParseResult{plain: other}}, "", TitleMismatch},
-		"sonarr reads fewer episodes": {setup{instanceOn: true, answers: map[string]ParseResult{plain: fewer}}, "", TitleMismatch},
-		"the year tells two shows apart": {setup{instanceOn: true, answers: map[string]ParseResult{
+		"on":                          {setup{answers: map[string]ParseResult{plain: match}}, plain, TitleSet},
+		"off":                         {setup{off: true}, "", ""},
+		"instance is paused":          {setup{disabled: true}, "", ""},
+		"client cannot name":          {setup{noClient: true}, "", TitleNoClient},
+		"anime numbering":             {setup{seriesType: "anime"}, "", TitleNumbering},
+		"no episode tokens":           {setup{files: []string{"01.mkv"}}, "", TitleNoEpisodes},
+		"sonarr knows no such name":   {setup{}, "", TitleMismatch},
+		"sonarr means another show":   {setup{answers: map[string]ParseResult{plain: other}}, "", TitleMismatch},
+		"sonarr reads fewer episodes": {setup{answers: map[string]ParseResult{plain: fewer}}, "", TitleMismatch},
+		"the year tells two shows apart": {setup{answers: map[string]ParseResult{
 			plain: other, "TEST Show (1970) S04E01-E02 1080p": match,
 		}}, "TEST Show (1970) S04E01-E02 1080p", TitleSet},
-		"sonarr is down": {setup{instanceOn: true, status: 500}, "", TitleError},
+		"sonarr is down": {setup{status: 500}, "", TitleError},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -81,8 +77,8 @@ func TestTitler_ReleaseTitle(t *testing.T) {
 			if tc.seriesType != "" {
 				series.Type = tc.seriesType
 			}
-			links := &fakeLinks{rows: map[uuid.UUID]*domain.SonarrLink{topicID: {TopicID: topicID, Series: series, NormalizeTitle: tc.choice}}}
-			inst := &domain.SonarrInstance{Enabled: !tc.disabled, URL: srv.URL, APIKey: "TEST-key", DefaultNormalizeTitle: tc.instanceOn}
+			links := &fakeLinks{rows: map[uuid.UUID]*domain.SonarrLink{topicID: {TopicID: topicID, Series: series, NormalizeTitle: !tc.off}}}
+			inst := &domain.SonarrInstance{Enabled: !tc.disabled, URL: srv.URL, APIKey: "TEST-key"}
 			names := tc.files
 			if names == nil {
 				names = []string{"TEST.S04E01.mkv", "TEST.S04E02.mkv"}
@@ -118,9 +114,9 @@ func TestTitler_TellsAboutGaps(t *testing.T) {
 	defer srv.Close()
 	id := uuid.New()
 	links := &fakeLinks{rows: map[uuid.UUID]*domain.SonarrLink{id: {
-		TopicID: id, Series: domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show", Type: "standard"},
+		TopicID: id, Series: domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show", Type: "standard"}, NormalizeTitle: true,
 	}}}
-	inst := &domain.SonarrInstance{Enabled: true, URL: srv.URL, DefaultNormalizeTitle: true}
+	inst := &domain.SonarrInstance{Enabled: true, URL: srv.URL}
 	got := NewTitler(zerolog.Nop(), nil, links, fakeTitleInstances{inst: inst}).ReleaseTitle(context.Background(), TitleRequest{
 		TopicID: id, ClientCanName: true, Files: []domain.TorrentFile{{Path: "S04E01.mkv"}, {Path: "S04E03.mkv"}},
 	})
@@ -131,7 +127,7 @@ func TestTitler_TellsAboutGaps(t *testing.T) {
 
 func TestTitler_NoLinkOrNoDatabaseKeepsTheName(t *testing.T) {
 	id := uuid.New()
-	linked := &fakeLinks{rows: map[uuid.UUID]*domain.SonarrLink{id: {TopicID: id}}}
+	linked := &fakeLinks{rows: map[uuid.UUID]*domain.SonarrLink{id: {TopicID: id, NormalizeTitle: true}}}
 	cases := map[string]struct {
 		links  titleLinks
 		result string

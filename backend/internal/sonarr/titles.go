@@ -102,16 +102,15 @@ func (t *Titler) ReleaseTitle(ctx context.Context, req TitleRequest) TitleResult
 		log.Warn().Err(err).Msg("read sonarr link failed; torrent keeps its name")
 		return TitleResult{Result: TitleError}
 	}
+	if !link.NormalizeTitle {
+		return TitleResult{}
+	}
 	inst, err := t.instances.Get(ctx, t.master, link.InstanceID)
 	if err != nil {
 		log.Warn().Err(err).Msg("read sonarr instance failed; torrent keeps its name")
-		return TitleResult{Result: TitleError}
+		return keepName(TitleError, "the Sonarr settings could not be read")
 	}
-	on := inst.DefaultNormalizeTitle
-	if link.NormalizeTitle != nil {
-		on = *link.NormalizeTitle
-	}
-	if !on || !inst.Enabled {
+	if !inst.Enabled {
 		return TitleResult{}
 	}
 	if !req.ClientCanName {

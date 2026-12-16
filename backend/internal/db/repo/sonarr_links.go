@@ -45,11 +45,11 @@ func (r *SonarrLinks) Create(ctx context.Context, l *domain.SonarrLink) (bool, e
 	ct, err := r.pool.Exec(ctx, `
 INSERT INTO topic_sonarr_links
     (topic_id, instance_id, series_id, tvdb_id, series_title, series_year, series_type,
-     grabbed_title, grabbed_download_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     grabbed_title, grabbed_download_id, normalize_title)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (topic_id) DO NOTHING`,
 		l.TopicID, l.InstanceID, l.Series.ID, l.Series.TVDBID, l.Series.Title, l.Series.Year,
-		l.Series.Type, l.GrabbedTitle, l.GrabbedDownloadID)
+		l.Series.Type, l.GrabbedTitle, l.GrabbedDownloadID, l.NormalizeTitle)
 	if err != nil {
 		return false, fmt.Errorf("sonarr_links: create: %w", err)
 	}
@@ -130,10 +130,10 @@ WHERE topic_id = $1 AND instance_id = $2 AND tvdb_id = $3`,
 	return nil
 }
 
-// SetNormalizeTitle stores a topic's own choice about the Sonarr name, nil to
-// follow the instance. The owner is part of the statement; ErrNotFound means
+// SetNormalizeTitle stores whether the topic's torrents get a name Sonarr can
+// match. The owner is part of the statement; ErrNotFound means
 // the user has no such topic or the topic has no link.
-func (r *SonarrLinks) SetNormalizeTitle(ctx context.Context, topicID, userID uuid.UUID, on *bool) error {
+func (r *SonarrLinks) SetNormalizeTitle(ctx context.Context, topicID, userID uuid.UUID, on bool) error {
 	ct, err := r.pool.Exec(ctx, `
 UPDATE topic_sonarr_links l SET normalize_title = $3, updated_at = now()
 FROM topics t

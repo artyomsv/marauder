@@ -329,7 +329,7 @@ func (p *Poller) processURL(ctx context.Context, inst domain.SonarrInstance, own
 	p.log.Info().Str("url", url).Str("tracker", tracker.Name()).
 		Str("instance", inst.Name).Str("topic_id", res.Topic.ID.String()).
 		Msg("auto-created topic from sonarr grab")
-	p.linkGrab(ctx, inst, res.Topic.ID, rec)
+	p.linkGrab(ctx, inst, res.Topic.ID, rec, true)
 	metrics.SonarrTopicsCreatedTotal.Inc()
 	metrics.SonarrRecordsProcessedTotal.WithLabelValues("created").Inc()
 }
@@ -379,7 +379,7 @@ func (p *Poller) handleExisting(ctx context.Context, inst domain.SonarrInstance,
 	if source, ok := existing.Extra["source"].(string); ok && source == topicSourceSonarr {
 		mergedExtra, variantChanged = mergeSonarrTopicExtra(existing.Extra, rec)
 		if mergedExtra[domain.TopicExtraSonarrAmbiguous] == nil {
-			p.linkGrab(ctx, inst, existing.ID, rec)
+			p.linkGrab(ctx, inst, existing.ID, rec, false)
 		}
 	}
 	realign := inst.UpdateExisting && needsRealign(existing, inst)

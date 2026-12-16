@@ -468,3 +468,30 @@ func TestPoller_MaintainLinks_SpentBudgetStillServesEveryInstance(t *testing.T) 
 		}
 	}
 }
+
+// The instance default is copied onto the topics it creates and onto no other.
+func TestPoller_TitleDefaultAppliesToNewTopicsOnly(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		srv := historyServer([]HistoryRecord{{
+			ID: 1, Date: time.Now().UTC(), Series: testSeries(7, 700, "TEST Show"), Data: HistoryData{NzbInfoURL: fakeURL},
+		}})
+		past := time.Now().Add(-time.Hour).UTC()
+		inst := baseInstance(srv.URL, uuid.New())
+		inst.LastSeenAt, inst.DefaultNormalizeTitle = &past, true
+		ts := &fakeTopics{}
+		if existing {
+			ts.byURL = map[string]*domain.Topic{fakeURL: {ID: uuid.New(), URL: fakeURL, Extra: map[string]any{"source": topicSourceSonarr}}}
+		}
+		links := &fakeLinks{}
+		newTestPoller(&fakeInstances{}, fakeAdmin{}, ts).WithLinks(links).pollOnce(context.Background(), inst)
+		srv.Close()
+		if len(links.rows) != 1 {
+			t.Fatalf("existing=%v: %d links, want 1", existing, len(links.rows))
+		}
+		for _, l := range links.rows {
+			if l.NormalizeTitle == existing {
+				t.Errorf("existing=%v: NormalizeTitle = %v", existing, l.NormalizeTitle)
+			}
+		}
+	}
+}

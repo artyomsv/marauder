@@ -8,6 +8,7 @@ import { QK } from "@/lib/queryKeys";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Field, CheckRow } from "@/components/integrations/SonarrFields";
+import { SonarrNormalizeTitleField } from "@/components/integrations/SonarrNormalizeTitleField";
 import { SonarrReplaceDefaultsFields } from "@/components/integrations/SonarrReplaceDefaultsFields";
 import { CategoryField } from "@/components/topics/CategoryField";
 import { SELECT_CLASS } from "@/components/topics/SeasonEpisodePicker";
@@ -207,16 +208,11 @@ export function SonarrInstanceForm({ initial, clients, trackers, onDone, onCance
         onChange={(v) => update("update_existing", v)}
       />
 
-      <div className="space-y-1">
-        <CheckRow
-          label={t("settings.sonarr.normalizeTitle")}
-          checked={form.default_normalize_title}
-          onChange={(v) => update("default_normalize_title", v)}
-        />
-        <p className="pl-6 text-xs text-muted-foreground">
-          {t("settings.sonarr.normalizeTitleHint")}
-        </p>
-      </div>
+      <SonarrNormalizeTitleField
+        checked={form.default_normalize_title}
+        clientId={form.default_client_id}
+        onChange={(v) => update("default_normalize_title", v)}
+      />
 
       {message && (
         <div

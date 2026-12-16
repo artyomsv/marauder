@@ -80,8 +80,9 @@ func (s *Series) toDomain() (domain.SonarrSeries, bool) {
 
 // linkGrab links a Sonarr-created topic to the series of a grab. A topic that
 // already has a link keeps it: the same series is refreshed, another series is
-// only logged.
-func (p *Poller) linkGrab(ctx context.Context, inst domain.SonarrInstance, topicID uuid.UUID, rec HistoryRecord) {
+// only logged. newTopic copies the instance's title default onto the link; a
+// topic that existed before starts with it off.
+func (p *Poller) linkGrab(ctx context.Context, inst domain.SonarrInstance, topicID uuid.UUID, rec HistoryRecord, newTopic bool) {
 	if p.links == nil {
 		return
 	}
@@ -96,6 +97,7 @@ func (p *Poller) linkGrab(ctx context.Context, inst domain.SonarrInstance, topic
 	if p.createLink(ctx, &domain.SonarrLink{
 		TopicID: topicID, InstanceID: inst.ID, Series: series,
 		GrabbedTitle: rec.SourceTitle, GrabbedDownloadID: downloadID,
+		NormalizeTitle: newTopic && inst.DefaultNormalizeTitle,
 	}, "linked") {
 		return
 	}

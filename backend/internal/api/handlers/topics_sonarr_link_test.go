@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -33,7 +34,7 @@ func (f fakeLinksReader) ListForUser(context.Context, uuid.UUID) (map[uuid.UUID]
 	return map[uuid.UUID]*domain.SonarrLink{f.link.TopicID: f.link}, f.err
 }
 
-func (f fakeLinksReader) SetNormalizeTitle(context.Context, uuid.UUID, uuid.UUID, *bool) error {
+func (f fakeLinksReader) SetNormalizeTitle(context.Context, uuid.UUID, uuid.UUID, bool) error {
 	return f.err
 }
 
@@ -100,11 +101,11 @@ func TestTopics_SonarrLinkInResponses(t *testing.T) {
 type recordingLinks struct {
 	fakeLinksReader
 	topicID, userID uuid.UUID
-	choice          *bool
+	choice          bool
 	calls           int
 }
 
-func (f *recordingLinks) SetNormalizeTitle(_ context.Context, topicID, userID uuid.UUID, on *bool) error {
+func (f *recordingLinks) SetNormalizeTitle(_ context.Context, topicID, userID uuid.UUID, on bool) error {
 	f.calls++
 	f.topicID, f.userID, f.choice = topicID, userID, on
 	return f.err
@@ -117,15 +118,15 @@ func TestTopicsUpdateSonarr(t *testing.T) {
 		body   map[string]any
 		err    error
 		status int
-		want   *bool
+		want   bool
 		calls  int
 	}{
-		"on":              {id.String(), map[string]any{"normalize_title": true}, nil, http.StatusNoContent, boolPtr(true), 1},
-		"off":             {id.String(), map[string]any{"normalize_title": false}, nil, http.StatusNoContent, boolPtr(false), 1},
-		"follow instance": {id.String(), map[string]any{"normalize_title": nil}, nil, http.StatusNoContent, nil, 1},
-		"no link":         {id.String(), map[string]any{}, repo.ErrNotFound, http.StatusNotFound, nil, 1},
-		"database down":   {id.String(), map[string]any{}, errors.New("db down"), http.StatusInternalServerError, nil, 1},
-		"bad id":          {"nope", map[string]any{}, nil, http.StatusBadRequest, nil, 0},
+		"on":            {id.String(), map[string]any{"normalize_title": true}, nil, http.StatusNoContent, true, 1},
+		"off":           {id.String(), map[string]any{"normalize_title": false}, nil, http.StatusNoContent, false, 1},
+		"no value":      {id.String(), map[string]any{}, nil, http.StatusBadRequest, false, 0},
+		"no link":       {id.String(), map[string]any{"normalize_title": true}, repo.ErrNotFound, http.StatusNotFound, true, 1},
+		"database down": {id.String(), map[string]any{"normalize_title": true}, errors.New("db down"), http.StatusInternalServerError, true, 1},
+		"bad id":        {"nope", map[string]any{"normalize_title": true}, nil, http.StatusBadRequest, false, 0},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -136,13 +137,16 @@ func TestTopicsUpdateSonarr(t *testing.T) {
 			if w.Code != tc.status || links.calls != tc.calls {
 				t.Fatalf("status %d after %d store calls, want %d after %d; body %s", w.Code, links.calls, tc.status, tc.calls, w.Body.String())
 			}
+			if strings.Contains(w.Body.String(), "db down") {
+				t.Errorf("the response carries the database error: %s", w.Body.String())
+			}
 			if tc.calls == 0 {
 				return
 			}
 			if links.topicID != id || links.userID != user {
 				t.Errorf("stored for topic %s user %s", links.topicID, links.userID)
 			}
-			if (links.choice == nil) != (tc.want == nil) || (tc.want != nil && *links.choice != *tc.want) {
+			if links.choice != tc.want {
 				t.Errorf("choice = %v, want %v", links.choice, tc.want)
 			}
 		})
