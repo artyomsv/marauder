@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-16
+
 ### Added
 
 - **Choose the Sonarr series of a topic.** Link a topic to a series from your
