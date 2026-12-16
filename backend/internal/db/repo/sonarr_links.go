@@ -147,7 +147,8 @@ type UnlinkedSonarrTopic struct {
 }
 
 // ListUnlinked returns Sonarr-created topics that have no link but remember a
-// grabbed infohash, oldest first, passing over the excluded ids.
+// grabbed infohash, oldest first, passing over the excluded ids and topics
+// that Sonarr grabbed for more than one series.
 func (r *SonarrLinks) ListUnlinked(ctx context.Context, exclude []uuid.UUID, limit int) ([]UnlinkedSonarrTopic, error) {
 	if exclude == nil {
 		// A nil slice encodes as NULL and `id = ANY(NULL)` filters every row.
@@ -159,6 +160,7 @@ SELECT t.id, t.user_id, t.extra->>'`+domain.TopicExtraSonarrInfoHash+`',
 FROM topics t
 WHERE t.extra->>'source' = 'sonarr'
   AND COALESCE(t.extra->>'`+domain.TopicExtraSonarrInfoHash+`', '') <> ''
+  AND t.extra->>'`+domain.TopicExtraSonarrAmbiguous+`' IS NULL
   AND NOT EXISTS (SELECT 1 FROM topic_sonarr_links l WHERE l.topic_id = t.id)
   AND NOT (t.id = ANY($1::uuid[]))
 ORDER BY t.created_at

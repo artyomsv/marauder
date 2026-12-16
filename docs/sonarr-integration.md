@@ -47,7 +47,8 @@ badge then reads `Sonarr: <series>`.
 - The link comes from Sonarr's own grab record, never from the tracker title.
   A changed title or a new torrent does not change it.
 - If Sonarr later grabs the same topic for **another** series, Marauder keeps
-  the first link and logs a warning.
+  the first link and logs a warning. A topic grabbed for two series at once gets
+  no link.
 - Topics created before this feature are linked when Sonarr's history still has
   their grab and it names exactly one series on one instance.
 - Once a day Marauder looks the series up by its TVDB id. A series that you

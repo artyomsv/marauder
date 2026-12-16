@@ -140,12 +140,15 @@ func (p *Poller) tick(ctx context.Context, lastPolled map[uuid.UUID]time.Time) {
 	// an instance at the 60s floor actually polls every 60s (not 120s).
 	now := time.Now()
 	present := make(map[uuid.UUID]struct{}, len(instances))
+	var answered []domain.SonarrInstance
 	for _, inst := range instances {
 		present[inst.ID] = struct{}{}
 		if last, seen := lastPolled[inst.ID]; seen && now.Sub(last) < pollInterval(inst.PollIntervalSec) {
 			continue // not due yet
 		}
-		p.pollOnce(ctx, inst)
+		if p.pollOnce(ctx, inst) {
+			answered = append(answered, inst)
+		}
 		lastPolled[inst.ID] = now
 	}
 	for id := range lastPolled {
@@ -153,21 +156,21 @@ func (p *Poller) tick(ctx context.Context, lastPolled map[uuid.UUID]time.Time) {
 			delete(lastPolled, id)
 		}
 	}
-	p.linkOlderTopics(ctx, instances, now)
+	p.maintainLinks(ctx, instances, answered, now)
 }
 
 // pollOnce performs one poll for a single instance. It is fail-open: every
 // error path logs and returns without advancing the cursor, so the same history
-// window is retried on the next due tick.
-func (p *Poller) pollOnce(ctx context.Context, inst domain.SonarrInstance) {
+// window is retried on the next due tick. It reports whether Sonarr answered.
+func (p *Poller) pollOnce(ctx context.Context, inst domain.SonarrInstance) bool {
 	if inst.URL == "" || inst.APIKey == "" {
 		p.log.Warn().Str("instance", inst.Name).Msg("sonarr instance enabled but url/api key not set")
-		return
+		return false
 	}
 
 	ownerID, ok := p.resolveOwner(ctx, inst)
 	if !ok {
-		return
+		return false
 	}
 
 	// First run (no cursor): go-forward only. Stamp the cursor to now and
@@ -178,7 +181,7 @@ func (p *Poller) pollOnce(ctx context.Context, inst domain.SonarrInstance) {
 			p.log.Warn().Err(err).Str("instance", inst.Name).Msg("init sonarr cursor failed")
 		}
 		p.log.Info().Str("instance", inst.Name).Msg("sonarr cursor initialised (go-forward); no historical import")
-		return
+		return false
 	}
 
 	client := p.newClient(inst.URL, inst.APIKey)
@@ -186,7 +189,7 @@ func (p *Poller) pollOnce(ctx context.Context, inst domain.SonarrInstance) {
 	if err != nil {
 		p.log.Warn().Err(err).Str("instance", inst.Name).Msg("fetch sonarr history failed")
 		metrics.SonarrPollsTotal.WithLabelValues("error").Inc()
-		return // do NOT advance cursor — retry next due tick
+		return false // do NOT advance cursor — retry next due tick
 	}
 
 	maxDate := p.processRecords(ctx, inst, ownerID, records)
@@ -196,7 +199,7 @@ func (p *Poller) pollOnce(ctx context.Context, inst domain.SonarrInstance) {
 		}
 	}
 	metrics.SonarrPollsTotal.WithLabelValues("ok").Inc()
-	p.revalidateLinks(ctx, inst, client)
+	return true
 }
 
 // processRecords dedupes the batch by topic URL and processes each unique URL
@@ -237,8 +240,8 @@ func (p *Poller) processRecords(ctx context.Context, inst domain.SonarrInstance,
 	for url, rec := range latestByURL {
 		if ambiguous[url] {
 			// One topic grabbed for two series: no series is THE series, so
-			// this batch links nothing.
-			rec.Series = nil
+			// the topic is marked and never linked automatically.
+			rec.Series, rec.ambiguousSeries = nil, true
 		}
 		unique = append(unique, rec)
 	}
@@ -358,6 +361,9 @@ func sonarrTopicExtra(rec HistoryRecord) map[string]any {
 	if value := rec.SourceTitle; value != "" {
 		extra[domain.TopicExtraSonarrSourceTitle] = value
 	}
+	if rec.ambiguousSeries {
+		extra[domain.TopicExtraSonarrAmbiguous] = "true"
+	}
 	return extra
 }
 
@@ -369,7 +375,9 @@ func (p *Poller) handleExisting(ctx context.Context, inst domain.SonarrInstance,
 	var variantChanged bool
 	if source, ok := existing.Extra["source"].(string); ok && source == topicSourceSonarr {
 		mergedExtra, variantChanged = mergeSonarrTopicExtra(existing.Extra, rec)
-		p.linkGrab(ctx, inst, existing.ID, rec)
+		if mergedExtra[domain.TopicExtraSonarrAmbiguous] == nil {
+			p.linkGrab(ctx, inst, existing.ID, rec)
+		}
 	}
 	realign := inst.UpdateExisting && needsRealign(existing, inst)
 	if !variantChanged && !realign {

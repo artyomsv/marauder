@@ -2,6 +2,7 @@ package sonarr
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -28,6 +29,10 @@ const (
 	// backfillRetry is the pause after a Sonarr error during the backfill, so
 	// an unreachable instance does not cost a timeout on every tick.
 	backfillRetry = 15 * time.Minute
+	// linkBudget bounds the time one tick spends on revalidation, and again on
+	// the backfill. Both run on the poll loop's goroutine, where a slow Sonarr
+	// would otherwise hold back new grabs of every instance.
+	linkBudget = 15 * time.Second
 )
 
 // linksStore persists the links. *repo.SonarrLinks satisfies it.
@@ -140,13 +145,28 @@ func (p *Poller) refreshLink(ctx context.Context, link *domain.SonarrLink, serie
 	}
 }
 
+// maintainLinks runs the link upkeep of one tick after all polls are done.
+// answered holds the instances that were polled successfully in this tick.
+// Both steps store their progress link by link, so work cut off by the budget
+// continues on a later tick.
+func (p *Poller) maintainLinks(ctx context.Context, enabled, answered []domain.SonarrInstance, now time.Time) {
+	if p.links == nil {
+		return
+	}
+	revalidateCtx, cancel := context.WithTimeout(ctx, linkBudget)
+	defer cancel()
+	for _, inst := range answered {
+		p.revalidateLinks(revalidateCtx, inst, p.newClient(inst.URL, inst.APIKey))
+	}
+	backfillCtx, cancelBackfill := context.WithTimeout(ctx, linkBudget)
+	defer cancelBackfill()
+	p.linkOlderTopics(backfillCtx, enabled, now)
+}
+
 // revalidateLinks looks up the series of links not checked for linkMaxAge. A
 // series that is gone keeps its link: it may be added again, and the TVDB id
 // finds it then.
 func (p *Poller) revalidateLinks(ctx context.Context, inst domain.SonarrInstance, client *Client) {
-	if p.links == nil {
-		return
-	}
 	stale, err := p.links.ListStale(ctx, inst.ID, time.Now().Add(-linkMaxAge), linkBatch)
 	if err != nil {
 		p.log.Warn().Err(err).Str("instance", inst.Name).Msg("list sonarr links failed")
@@ -176,7 +196,7 @@ func (p *Poller) revalidateLinks(ctx context.Context, inst domain.SonarrInstance
 // grabbed infohash is looked up in every enabled instance with the same owner,
 // and the topic is linked only when exactly one series answers.
 func (p *Poller) linkOlderTopics(ctx context.Context, instances []domain.SonarrInstance, now time.Time) {
-	if p.links == nil || len(instances) == 0 || now.Before(p.backfill.notBefore) {
+	if len(instances) == 0 || now.Before(p.backfill.notBefore) {
 		return
 	}
 	ids := make([]uuid.UUID, 0, len(instances))
@@ -228,7 +248,13 @@ func (p *Poller) findGrabbedSeries(ctx context.Context, instances []domain.Sonar
 		if inst.URL == "" || inst.APIKey == "" {
 			continue
 		}
-		if owner, ok := p.resolveOwner(ctx, inst); !ok || owner != topic.UserID {
+		owner, ok := p.resolveOwner(ctx, inst)
+		if !ok {
+			// Not the same as "another user's instance": it may well have a
+			// grab that disagrees.
+			return nil, 0, fmt.Errorf("owner of sonarr instance %q is unknown", inst.Name)
+		}
+		if owner != topic.UserID {
 			continue
 		}
 		grabs, err := p.newClient(inst.URL, inst.APIKey).GrabsByDownloadID(ctx, topic.Infohash)

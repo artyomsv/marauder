@@ -138,6 +138,12 @@ func TestPoller_NoLinkWithoutOneClearSeries(t *testing.T) {
 			if len(links.rows) != 0 {
 				t.Errorf("linked anyway: %+v", links.rows)
 			}
+			// The marker keeps the backfill, which sees one hash and so one
+			// series, from undoing the decision.
+			marked := ts.created[0].Extra[domain.TopicExtraSonarrAmbiguous] == "true"
+			if want := name == "two series for one url"; marked != want {
+				t.Errorf("marked ambiguous = %v, want %v", marked, want)
+			}
 		})
 	}
 }
@@ -156,13 +162,15 @@ func TestPoller_GrabOfAnExistingTopic(t *testing.T) {
 	linked := domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show", Year: 1970, Type: "anime"}
 	cases := map[string]struct {
 		source string
+		marked bool
 		before *domain.SonarrSeries
 		grab   *Series
 		want   *domain.SonarrSeries
 	}{
-		"sonarr topic without a link is linked": {"sonarr", nil, testSeries(7, 700, "TEST Show"), &linked},
-		"topic added by hand is not linked":     {"", nil, testSeries(7, 700, "TEST Show"), nil},
-		"another series does not move the link": {"sonarr", &linked, testSeries(9, 900, "TEST Other"), &linked},
+		"sonarr topic without a link is linked": {"sonarr", false, nil, testSeries(7, 700, "TEST Show"), &linked},
+		"topic added by hand is not linked":     {"", false, nil, testSeries(7, 700, "TEST Show"), nil},
+		"ambiguous topic stays unlinked":        {"sonarr", true, nil, testSeries(7, 700, "TEST Show"), nil},
+		"another series does not move the link": {"sonarr", false, &linked, testSeries(9, 900, "TEST Other"), &linked},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -171,8 +179,12 @@ func TestPoller_GrabOfAnExistingTopic(t *testing.T) {
 			if tc.before != nil {
 				links.rows[id] = &domain.SonarrLink{TopicID: id, InstanceID: uuid.New(), Series: *tc.before, ValidatedAt: time.Now()}
 			}
+			extra := map[string]any{"source": tc.source}
+			if tc.marked {
+				extra[domain.TopicExtraSonarrAmbiguous] = "true"
+			}
 			ts := &fakeTopics{byURL: map[string]*domain.Topic{
-				fakeURL: {ID: id, URL: fakeURL, Category: "tv-sonarr", Extra: map[string]any{"source": tc.source}},
+				fakeURL: {ID: id, URL: fakeURL, Category: "tv-sonarr", Extra: extra},
 			}}
 			pollGrabs(t, links, ts, HistoryRecord{
 				ID: 1, Date: time.Now().UTC(), Series: tc.grab, Data: HistoryData{NzbInfoURL: fakeURL},
@@ -327,5 +339,88 @@ func TestPoller_LinkOlderTopics_NewInstanceStartsOver(t *testing.T) {
 	p.linkOlderTopics(context.Background(), []domain.SonarrInstance{first, second}, time.Now())
 	if links.rows[id] == nil || links.rows[id].InstanceID != second.ID {
 		t.Errorf("link = %+v, want the new instance", links.rows[id])
+	}
+}
+
+type failingAdmin struct{}
+
+func (failingAdmin) GetInitialAdmin(context.Context) (*domain.User, error) {
+	return nil, errors.New("db down")
+}
+
+// An instance whose owner cannot be read might belong to the topic's owner and
+// disagree, so the other instance's answer alone proves nothing.
+func TestPoller_LinkOlderTopics_UnknownOwnerDecidesNothing(t *testing.T) {
+	owner, id := uuid.New(), uuid.New()
+	srv, _ := grabsServer(t, http.StatusOK, HistoryRecord{EventType: "grabbed", DownloadID: "ABC", Series: testSeries(7, 700, "TEST Show")})
+	known, ownerless := baseInstance(srv.URL, owner), baseInstance(srv.URL, owner)
+	ownerless.OwnerUserID = nil
+	links := &fakeLinks{unlinked: []repo.UnlinkedSonarrTopic{{TopicID: id, UserID: owner, Infohash: "abc"}}}
+	p := newTestPoller(&fakeInstances{}, failingAdmin{}, &fakeTopics{}).WithLinks(links)
+
+	now := time.Now()
+	p.linkOlderTopics(context.Background(), []domain.SonarrInstance{known, ownerless}, now)
+	if len(links.rows) != 0 || len(p.backfill.decided) != 0 || !p.backfill.notBefore.After(now) {
+		t.Errorf("links=%v decided=%v notBefore=%v, want nothing decided and a retry", links.rows, p.backfill.decided, p.backfill.notBefore)
+	}
+}
+
+// One tick does the whole job: the due instance is polled, its stale link is
+// looked up again, and the backfill runs.
+func TestPoller_TickMaintainsLinks(t *testing.T) {
+	owner := uuid.New()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v3/series":
+			_ = json.NewEncoder(w).Encode([]Series{*testSeries(42, 700, "TEST Show")})
+		case "/api/v3/history":
+			_ = json.NewEncoder(w).Encode(map[string]any{"records": []HistoryRecord{
+				{EventType: "grabbed", DownloadID: "ABC", Series: testSeries(42, 700, "TEST Show")},
+			}})
+		default:
+			_, _ = w.Write([]byte("[]"))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	inst := baseInstance(srv.URL, owner)
+	past := time.Now().Add(-time.Hour)
+	inst.LastSeenAt = &past
+	stale, older := uuid.New(), uuid.New()
+	links := &fakeLinks{
+		rows: map[uuid.UUID]*domain.SonarrLink{
+			stale: {TopicID: stale, InstanceID: inst.ID, Series: domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show"}},
+		},
+		unlinked: []repo.UnlinkedSonarrTopic{{TopicID: older, UserID: owner, Infohash: "abc"}},
+	}
+	p := newTestPoller(&fakeInstances{list: []domain.SonarrInstance{inst}}, fakeAdmin{}, &fakeTopics{}).WithLinks(links)
+	p.tick(context.Background(), map[uuid.UUID]time.Time{})
+
+	if got := links.rows[stale].Series.ID; got != 42 {
+		t.Errorf("stale link has series id %d, want 42", got)
+	}
+	if links.rows[older] == nil {
+		t.Error("the older topic was not linked")
+	}
+}
+
+// A second page can hold the grab that makes the answer ambiguous.
+func TestClient_GrabsByDownloadID_ReadsEveryPage(t *testing.T) {
+	var pages []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page := r.URL.Query().Get("page")
+		pages = append(pages, page)
+		rec := HistoryRecord{EventType: "grabbed", DownloadID: "ABC", Series: testSeries(7, 700, "TEST A")}
+		if page == "2" {
+			rec.Series = testSeries(8, 800, "TEST B")
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"totalRecords": grabsPageSize + 1, "records": []HistoryRecord{rec}})
+	}))
+	t.Cleanup(srv.Close)
+	got, err := NewClient(srv.URL, "k", 5*time.Second).GrabsByDownloadID(context.Background(), "abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || !slices.Equal(pages, []string{"1", "2"}) {
+		t.Errorf("got %d grabs from pages %v, want 2 from 1 and 2", len(got), pages)
 	}
 }

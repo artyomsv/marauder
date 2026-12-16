@@ -36,6 +36,9 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 	})
 	manual := seedTopic(t, pool, owner, domain.TopicStatusActive, nil)
 	noHash := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{"source": "sonarr"})
+	ambiguous := seedTopic(t, pool, owner, domain.TopicStatusActive, map[string]any{
+		"source": "sonarr", domain.TopicExtraSonarrInfoHash: "def", domain.TopicExtraSonarrAmbiguous: "true",
+	})
 
 	// The table is shared with other tests, so look for our own rows only.
 	unlinked := func(exclude ...uuid.UUID) map[uuid.UUID]UnlinkedSonarrTopic {
@@ -60,6 +63,9 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 	}
 	if _, ok := got[noHash.ID]; ok {
 		t.Error("a topic without a grabbed infohash was offered for linking")
+	}
+	if _, ok := got[ambiguous.ID]; ok {
+		t.Error("a topic grabbed for two series was offered for linking")
 	}
 	if _, ok := unlinked(topic.ID)[topic.ID]; ok {
 		t.Error("an excluded topic was returned")
