@@ -27,7 +27,7 @@ var (
 	// Subtitle languages are not audio languages: "Sub (Rus, Eng)", "Sub Rus",
 	// "Rus Sub (someone)".
 	subsRe = inWords(`(?:` + lang + `[ ,/]+)*(?:Subs?|Subtitles?|Сабы?|Субтитры|Субтитри)` +
-		`(?:\s*\([^()]*\)|\s*\[[^\[\]]*\]|[ .:]+` + lang + `(?:[ ,/]+` + lang + `)*)?`)
+		`(?:[\s.:]*\([^()]*\)|[\s.:]*\[[^\[\]]*\]|[ .:]+` + lang + `(?:[ ,/]+` + lang + `)*)?`)
 
 	// What the torrent contains is said by the files, not by these. In order:
 	// "4 сезон: 1-5 серии" must lose its season before "сезон: 1".
@@ -53,7 +53,6 @@ var (
 	// "(people) [year, country, genres, quality]", the order of RuTracker.
 	peopleRe      = regexp.MustCompile(`(\((?:[^()]|\([^()]*\))*\))\s*\[\s*` + years)
 	yearBracketRe = regexp.MustCompile(`\[\s*` + years + `[^\[\]]*\]`)
-	afterVoiceRe  = regexp.MustCompile(`(?:Dub|MVO|DVO|AVO|VO)\s*$`)
 	latinRe       = regexp.MustCompile(`[A-Za-z]`)
 
 	// A site's mark in a file name: "[tracker.example]".
@@ -65,7 +64,7 @@ var (
 )
 
 // releasePart cuts the series' names off a tracker title: it starts at the
-// first season, episode, release year or quality.
+// first season, episode, release year, quality or voice marker.
 func releasePart(title string) string {
 	start := len(title)
 	look := func(res ...*regexp.Regexp) {
@@ -77,7 +76,7 @@ func releasePart(title string) string {
 	}
 	look(numberingTokens...)
 	look(yearStartRes...)
-	for _, rules := range [][]rule{sourceRules, resolutionRules, uhdRules} {
+	for _, rules := range [][]rule{sourceRules, resolutionRules, uhdRules, voiceRules, voiceWords} {
 		for _, r := range rules {
 			look(r.re)
 		}
@@ -90,7 +89,7 @@ func releasePart(title string) string {
 // series' title where a tracker puts the season before it.
 func withoutIdentity(text, series string) string {
 	if m := peopleRe.FindStringSubmatchIndex(text); m != nil &&
-		!known(text[m[2]:m[3]]) && !afterVoiceRe.MatchString(text[:m[2]]) {
+		!known(text[m[2]:m[3]]) && !endsWithVoice(text[:m[2]]) {
 		text = text[:m[2]] + text[m[3]:]
 	}
 	text = yearBracketRe.ReplaceAllStringFunc(text, func(bracket string) string {
@@ -110,6 +109,17 @@ func withoutIdentity(text, series string) string {
 		text = replace(inWords(regexp.QuoteMeta(series)), text, with(" "))
 	}
 	return text
+}
+
+// endsWithVoice reports that the last word is a voice marker, so the brackets
+// after it hold a studio: "MVO (Studio)", "многоголосый (Studio)".
+func endsWithVoice(text string) bool {
+	words := strings.Fields(text)
+	if len(words) == 0 {
+		return false
+	}
+	last := words[len(words)-1]
+	return len(apply(voiceRules, last))+len(apply(voiceWords, last)) > 0
 }
 
 func withoutNumbering(text string) string {

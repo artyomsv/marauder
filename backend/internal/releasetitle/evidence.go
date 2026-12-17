@@ -281,8 +281,10 @@ func readEvidence(in Input, videos []string) (evidence, error) {
 	}
 	spoken := make([]string, 0, len(files)+1)
 	for _, name := range append([]string{torrent}, files...) {
-		text, _ := afterQuality(name)
-		spoken = append(spoken, text)
+		// Without a quality nothing tells the episode's title from the release.
+		if text, ok := afterQuality(name); ok {
+			spoken = append(spoken, text)
+		}
 	}
 	ev.added = append(ev.added, missingLanguages(title, spoken)...)
 	if len(apply(voiceRules, title)) == 0 {

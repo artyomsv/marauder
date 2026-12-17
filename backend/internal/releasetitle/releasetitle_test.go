@@ -113,6 +113,22 @@ func TestBuild_Names(t *testing.T) {
 			"TEST Show", "", files("S01E01.The.English.Test.1080p.WEB-DL.mkv"),
 			"TEST Show S01E01 WEB-DL 1080p",
 		},
+		"not even in a name without a quality": {
+			"TEST Show S01 1080p", "Русская проверка (Сезон 1)", files("TEST.Show.S01E01.The.English.Test.mkv"),
+			"TEST Show S01E01 1080p",
+		},
+		"subtitle languages after a colon": {
+			"TEST Show S01 WEB-DL 1080p Sub: (Rus, Eng)", "", files("S01E01.mkv"),
+			"TEST Show S01E01 WEB-DL 1080p Subs",
+		},
+		"a studio before everything else": {
+			"TEST Show MVO (LostFilm) [1970, WEB-DL 1080p]", "", files("S01E01.mkv"),
+			"TEST Show S01E01 Russian MVO LostFilm WEB-DL 1080p",
+		},
+		"a studio after a Cyrillic marker is not a person": {
+			"TEST Show S01 Дубляж (Студия А) + многоголосый (Студия Б) [1970, WEB-DL 1080p]", "", files("S01E01.mkv"),
+			"TEST Show S01E01 Russian Dub Студия А многоголосый Студия Б WEB-DL 1080p",
+		},
 		"hyphens that Sonarr takes for a group": {
 			"TEST Show S01 [WEB-DLRip-AVC 1080p, SDR, 8-bit]", "", files("S01E01.mkv"),
 			"TEST Show S01E01 WEBRip AVC 1080p SDR 8bit",
