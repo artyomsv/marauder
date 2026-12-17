@@ -88,6 +88,10 @@ const sections = [
       "Auto-creates a monitored topic per supported grab, owned by the admin and badged “Sonarr” in the Topics list",
       "Go-forward on first enable (no historical flood), idempotent (deduped by topic URL — a season-pack grab makes exactly one topic), and fail-open if Sonarr is unreachable",
       "Future torrent updates deliver to the same client + category Sonarr imports from, so Sonarr keeps importing completed files with no category drift",
+      "Each topic remembers which Sonarr series it is for, also when an update is a new torrent; choose or change the series yourself in the topic's edit card",
+      "Optional: an updated torrent gets a name Sonarr can read, such as “Show S04E01-E03 WEB-DL 1080p”, built from its file names and checked with Sonarr first. Files keep their names and seeding continues (qBittorrent, Deluge)",
+      "The topic shows whether Sonarr imported a finished download, or why it did not, and can notify you",
+      "Optional: when Sonarr blocks a download, Marauder tells it which episode each file is and asks it to import them. Files with unclear episodes, or that Sonarr rejects, stay out",
     ],
   },
   {

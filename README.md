@@ -48,7 +48,9 @@ It is built in 2026 with a tightly focused set of modern tools:
 - **Internal JWT + OIDC (Keycloak / Authentik / any OIDC provider)** for auth.
 - **Plugin architecture** for trackers, clients, and notifiers.
 - **Sonarr integration** — auto-monitor the updateable forum-tracker topics
-  Sonarr grabs but can't keep watching. See
+  Sonarr grabs but can't keep watching. Each topic remembers its Sonarr series,
+  updates can get names Sonarr can read, and you see whether Sonarr imported
+  them. See
   [docs/sonarr-integration.md](docs/sonarr-integration.md).
 - **Configurable tracker domains + mirror fallback** — point a tracker at a
   working mirror when its primary domain is blocked, and Marauder rotates to the

@@ -87,6 +87,24 @@ const schemas = [
             rest and never returned.
           </p>
         </article>
+        <article class="glass-card rounded-xl p-6">
+          <h3 class="text-lg font-semibold text-foreground">Names Sonarr can read</h3>
+          <p class="mt-2 text-sm text-muted-foreground">
+            Each topic remembers its Sonarr series. Turn on readable names, and
+            an updated torrent with a localized title is added as, for example,
+            <code>Show S04E01-E03 WEB-DL 1080p</code>. Files keep their names and
+            seeding continues. Works with qBittorrent and Deluge; off by default.
+          </p>
+        </article>
+        <article class="glass-card rounded-xl p-6">
+          <h3 class="text-lg font-semibold text-foreground">Import result and help</h3>
+          <p class="mt-2 text-sm text-muted-foreground">
+            The topic shows whether Sonarr imported a finished download, or why
+            it did not. With the optional help on, Marauder tells Sonarr which
+            episode each file of a blocked download is and asks it to import
+            them. It never guesses an episode and deletes nothing.
+          </p>
+        </article>
       </div>
       <p class="mt-6 text-sm text-muted-foreground">
         Full guide: <a href="https://github.com/artyomsv/marauder/blob/master/docs/sonarr-integration.md" rel="noopener external" class="text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-foreground">docs/sonarr-integration.md</a>
