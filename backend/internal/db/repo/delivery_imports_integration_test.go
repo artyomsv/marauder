@@ -164,8 +164,12 @@ func TestDeliveryImportsLifecycle(t *testing.T) {
 		t.Error("watched for more than seven days")
 	}
 	// The user asks again: a new watch that has forgotten the old result.
-	if err := deliveries.SetImportHelp(ctx, id, 3, "TEST note"); err != nil {
+	var since time.Time
+	if err := pool.QueryRow(ctx, `SELECT completed_at FROM topic_deliveries WHERE id = $1`, id).Scan(&since); err != nil {
 		t.Fatal(err)
+	}
+	if ok, err := deliveries.SetImportHelp(ctx, id, since, 3, "TEST note"); err != nil || !ok {
+		t.Fatalf("help = %v, %v", ok, err)
 	}
 	if err := deliveries.ReopenImport(ctx, topicID, uuid.New()); !errors.Is(err, ErrNotFound) {
 		t.Errorf("another user reopened the watch: %v", err)
@@ -179,8 +183,12 @@ func TestDeliveryImportsLifecycle(t *testing.T) {
 	if got := open(id); got == nil || got.State != domain.ImportPending || got.Detail != "" || got.HelpTries != 0 || got.HelpNote != "" || time.Since(got.Since) > time.Hour {
 		t.Errorf("reopened import = %+v", got)
 	}
-	if err := deliveries.SetImportHelp(ctx, id, 2, "TEST note"); err != nil {
-		t.Fatal(err)
+	// An attempt of the old watch ends late.
+	if ok, err := deliveries.SetImportHelp(ctx, id, since, 3, "TEST old"); err != nil || ok {
+		t.Errorf("the old watch wrote its attempt into the new one: %v, %v", ok, err)
+	}
+	if ok, err := deliveries.SetImportHelp(ctx, id, open(id).Since, 2, "TEST note"); err != nil || !ok {
+		t.Fatalf("help of the new watch = %v, %v", ok, err)
 	}
 	if got := open(id); got == nil || got.HelpTries != 2 || got.HelpNote != "TEST note" {
 		t.Errorf("help = %+v", got)

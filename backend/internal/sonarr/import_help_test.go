@@ -154,7 +154,8 @@ func TestImportHelp(t *testing.T) {
 			library: map[int]int64{1: 1000}}, detail: mismatch + ". Import help: every file is in the library already"},
 		"no quality": {sonarr: helpServer{files: importFiles("S04E01.mkv"), quality: `{"quality":{"id":0}}`},
 			detail: mismatch + ". Import help: the release does not name its quality"},
-		"no files": {detail: mismatch + ". Import help: Sonarr finds no video files in the download"},
+		"a file with a range": {sonarr: helpServer{files: importFiles("S04E01-E03.mkv")}, imported: []int{101, 102, 103}},
+		"no files":            {detail: mismatch + ". Import help: Sonarr finds no video files in the download"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -203,5 +204,28 @@ func TestImportHelp_GivesUpAfterThreeTries(t *testing.T) {
 		if len(emitted.list) != 1 || emitted.list[0].Type != events.ImportBlocked || !strings.Contains(emitted.list[0].Body, "Import help: ") {
 			t.Errorf("%s: events = %+v, want one block that names the help", name, emitted.list)
 		}
+	}
+}
+
+// Slow requests must not keep normal results waiting, and waiting costs no
+// attempt.
+func TestImportHelp_WaitsWhenThePassIsLong(t *testing.T) {
+	sonarr := &helpServer{files: importFiles("S04E01.mkv")}
+	w, store, emitted := newHelpTest(t, sonarr, true)
+	w.helpStart = 0
+	w.tick(context.Background())
+	if sonarr.requests != 0 || store.open[0].HelpTries != 0 || len(emitted.list) != 0 {
+		t.Errorf("%d requests, %d tries, %d events, want none", sonarr.requests, store.open[0].HelpTries, len(emitted.list))
+	}
+}
+
+// The user asked again while an attempt was running: the old refusal does not
+// end the new watch.
+func TestImportHelp_OldAttemptLeavesANewWatchAlone(t *testing.T) {
+	w, store, emitted := newHelpTest(t, &helpServer{files: importFiles("04. Серия.mkv")}, true)
+	store.reopened = true
+	w.tick(context.Background())
+	if store.open[0].State != domain.ImportPending || len(emitted.list) != 0 {
+		t.Errorf("state %q, events %+v, want the new watch untouched", store.open[0].State, emitted.list)
 	}
 }

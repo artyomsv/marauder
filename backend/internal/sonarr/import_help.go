@@ -28,6 +28,8 @@ const (
 	maxHelpTries = 3
 	// helpTimeout is long because Sonarr opens every file to list it.
 	helpTimeout = 90 * time.Second
+	// helpStart is how long one pass starts new requests. A started one ends.
+	helpStart = 30 * time.Second
 )
 
 // refusal is why Marauder does not help with a download. Trying again would
@@ -36,42 +38,70 @@ type refusal string
 
 func (r refusal) Error() string { return string(r) }
 
-// helpBlocked tries to get a blocked import done before it is announced. It
-// returns an empty result while there is hope, otherwise the judgement with a
-// word about the help.
-func (w *ImportWatcher) helpBlocked(ctx context.Context, log zerolog.Logger, inst domain.SonarrInstance, d *domain.OpenImport, a askedImport) importResult {
-	if !inst.ImportHelp || a.result.state != domain.ImportBlocked || a.entry == nil || !a.entry.importable() {
-		return a.result
+// blockedImport is a blocked download that waits for help.
+type blockedImport struct {
+	inst  domain.SonarrInstance
+	log   zerolog.Logger
+	d     *domain.OpenImport
+	asked askedImport
+}
+
+// needsHelp also adds the note of the last attempt to the judgement when there
+// is no attempt left.
+func (b *blockedImport) needsHelp() bool {
+	if !b.inst.ImportHelp || b.asked.result.state != domain.ImportBlocked || b.asked.entry == nil || !b.asked.entry.importable() {
+		return false
 	}
-	note, tries := d.HelpNote, d.HelpTries
-	if tries < maxHelpTries {
-		hctx, cancel := context.WithTimeout(ctx, helpTimeout)
-		imported, err := requestImport(hctx, log, &inst, d, a.entry)
-		cancel()
-		tries++
-		result := "asked"
-		var reason refusal
-		switch {
-		case errors.As(err, &reason):
-			result, tries, note = "refused", maxHelpTries, string(reason)
-		case err != nil:
-			log.Warn().Err(err).Msg("help with a blocked import failed")
-			result, note = "error", "Sonarr did not answer the import request"
-		default:
-			note = "Marauder asked Sonarr to import " + imported + ", but it is still not done"
-		}
-		metrics.SonarrImportHelpTotal.WithLabelValues(result).Inc()
-		log.Info().Str("topic_id", d.TopicID.String()).Str("infohash", d.Infohash).
-			Str("result", result).Str("note", note).Int("tries", tries).Msg("sonarr import help")
-		if serr := w.store.SetImportHelp(ctx, d.DeliveryID, tries, note); serr != nil {
-			log.Warn().Err(serr).Msg("store import help failed")
-		}
-		if result != "refused" {
-			return importResult{}
-		}
+	if b.d.HelpTries < maxHelpTries {
+		return true
 	}
-	a.result.detail += ". Import help: " + note
-	return a.result
+	b.asked.result.detail += ". Import help: " + b.d.HelpNote
+	return false
+}
+
+// help asks for the waiting imports one by one, after all normal results of
+// the pass. Sonarr can need long to list files, so after helpStart the others
+// wait for a later pass and keep their attempts.
+func (w *ImportWatcher) help(ctx context.Context, waiting []blockedImport) {
+	started := time.Now()
+	for _, b := range waiting {
+		if time.Since(started) >= w.helpStart {
+			w.markChecked([]*domain.OpenImport{b.d})
+			continue
+		}
+		w.record(ctx, b.log, b.d, w.helpOne(ctx, b))
+	}
+}
+
+// helpOne returns an empty result while there is hope, otherwise the judgement
+// with a word about the help.
+func (w *ImportWatcher) helpOne(ctx context.Context, b blockedImport) importResult {
+	hctx, cancel := context.WithTimeout(ctx, helpTimeout)
+	imported, err := requestImport(hctx, b.log, &b.inst, b.d, b.asked.entry)
+	cancel()
+	result, tries, note := "asked", b.d.HelpTries+1, ""
+	var reason refusal
+	switch {
+	case errors.As(err, &reason):
+		result, tries, note = "refused", maxHelpTries, string(reason)
+	case err != nil:
+		b.log.Warn().Err(err).Msg("help with a blocked import failed")
+		result, note = "error", "Sonarr did not answer the import request"
+	default:
+		note = "Marauder asked Sonarr to import " + imported + ", but it is still not done"
+	}
+	metrics.SonarrImportHelpTotal.WithLabelValues(result).Inc()
+	b.log.Info().Str("topic_id", b.d.TopicID.String()).Str("infohash", b.d.Infohash).
+		Str("result", result).Str("note", note).Int("tries", tries).Msg("sonarr import help")
+	current, err := w.store.SetImportHelp(ctx, b.d.DeliveryID, b.d.Since, tries, note)
+	if err != nil {
+		b.log.Warn().Err(err).Msg("store import help failed")
+	}
+	if result != "refused" || (err == nil && !current) {
+		return importResult{}
+	}
+	b.asked.result.detail += ". Import help: " + note
+	return b.asked.result
 }
 
 // importable reports that the files are there and only the import is stuck.

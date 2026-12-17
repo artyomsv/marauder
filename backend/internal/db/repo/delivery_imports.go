@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -81,13 +82,17 @@ func (r *Deliveries) MarkImportChecked(ctx context.Context, id uuid.UUID) error 
 	return nil
 }
 
-// SetImportHelp records an attempt to help with a blocked import.
-func (r *Deliveries) SetImportHelp(ctx context.Context, id uuid.UUID, tries int, note string) error {
-	if _, err := r.pool.Exec(ctx,
-		`UPDATE topic_deliveries SET import_help_tries = $2, import_help_note = $3 WHERE id = $1`, id, tries, note); err != nil {
-		return fmt.Errorf("deliveries: set import help: %w", err)
+// SetImportHelp records an attempt to help with a blocked import. since is the
+// start of the watch the attempt belongs to. It reports false when the user
+// began a new watch in the meantime; that one keeps its own attempts.
+func (r *Deliveries) SetImportHelp(ctx context.Context, id uuid.UUID, since time.Time, tries int, note string) (bool, error) {
+	ct, err := r.pool.Exec(ctx, `
+UPDATE topic_deliveries d SET import_help_tries = $3, import_help_note = $4
+WHERE d.id = $1 AND `+importSince+` = $2`, id, since, tries, note)
+	if err != nil {
+		return false, fmt.Errorf("deliveries: set import help: %w", err)
 	}
-	return nil
+	return ct.RowsAffected() == 1, nil
 }
 
 // ReopenImport starts a new watch of the topic's newest finished download, so

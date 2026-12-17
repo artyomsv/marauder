@@ -57,7 +57,7 @@ func TestDeliveries_ImportErrorsAreReturned(t *testing.T) {
 	mock.ExpectQuery(`FROM topic_deliveries d`).WithArgs(1).WillReturnError(down)
 	mock.ExpectExec(`SET import_state`).WithArgs(id, "pending", "imported", "").WillReturnError(down)
 	mock.ExpectExec(`SET import_checked_at`).WithArgs(id).WillReturnError(down)
-	mock.ExpectExec(`SET import_help_tries`).WithArgs(id, 1, "TEST note").WillReturnError(down)
+	mock.ExpectExec(`SET import_help_tries`).WithArgs(id, time.Time{}, 1, "TEST note").WillReturnError(down)
 	mock.ExpectExec(`SET import_state = 'pending'`).WithArgs(id, id).WillReturnError(down)
 	if _, err := repo.ListOpenImports(ctx, 1); !errors.Is(err, down) {
 		t.Errorf("ListOpenImports: %v", err)
@@ -68,7 +68,7 @@ func TestDeliveries_ImportErrorsAreReturned(t *testing.T) {
 	if err := repo.MarkImportChecked(ctx, id); !errors.Is(err, down) {
 		t.Errorf("MarkImportChecked: %v", err)
 	}
-	if err := repo.SetImportHelp(ctx, id, 1, "TEST note"); !errors.Is(err, down) {
+	if _, err := repo.SetImportHelp(ctx, id, time.Time{}, 1, "TEST note"); !errors.Is(err, down) {
 		t.Errorf("SetImportHelp: %v", err)
 	}
 	if err := repo.ReopenImport(ctx, id, id); !errors.Is(err, down) {

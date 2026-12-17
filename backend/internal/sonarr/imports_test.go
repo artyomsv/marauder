@@ -94,10 +94,12 @@ func TestCleanReason_HidesLinksAndIsShort(t *testing.T) {
 
 // fakeImportStore keeps one state per delivery, like the repository.
 type fakeImportStore struct {
-	open    []*domain.OpenImport
-	checked []uuid.UUID
-	lost    bool
-	err     error
+	// reopened: the user began a new watch during the attempt.
+	reopened bool
+	open     []*domain.OpenImport
+	checked  []uuid.UUID
+	lost     bool
+	err      error
 }
 
 func (f *fakeImportStore) ListOpenImports(context.Context, int) ([]*domain.OpenImport, error) {
@@ -124,13 +126,14 @@ func (f *fakeImportStore) MarkImportChecked(_ context.Context, id uuid.UUID) err
 	return nil
 }
 
-func (f *fakeImportStore) SetImportHelp(_ context.Context, id uuid.UUID, tries int, note string) error {
+func (f *fakeImportStore) SetImportHelp(_ context.Context, id uuid.UUID, since time.Time, tries int, note string) (bool, error) {
 	for _, d := range f.open {
-		if d.DeliveryID == id {
+		if d.DeliveryID == id && d.Since.Equal(since) && !f.reopened {
 			d.HelpTries, d.HelpNote = tries, note
+			return true, nil
 		}
 	}
-	return nil
+	return false, nil
 }
 
 type recordedEvents struct {

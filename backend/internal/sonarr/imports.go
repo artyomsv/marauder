@@ -43,7 +43,7 @@ type importStore interface {
 	ListOpenImports(ctx context.Context, limit int) ([]*domain.OpenImport, error)
 	SetImportResult(ctx context.Context, id uuid.UUID, from, to domain.ImportState, detail string) (bool, error)
 	MarkImportChecked(ctx context.Context, id uuid.UUID) error
-	SetImportHelp(ctx context.Context, id uuid.UUID, tries int, note string) error
+	SetImportHelp(ctx context.Context, id uuid.UUID, since time.Time, tries int, note string) (bool, error)
 }
 
 // eventEmitter publishes an event. *events.Bus satisfies it.
@@ -59,6 +59,8 @@ type ImportWatcher struct {
 	store     importStore
 	emit      eventEmitter
 	baseURL   string
+	// helpStart is how long a pass may start new help requests.
+	helpStart time.Duration
 }
 
 // NewImportWatcher constructs an ImportWatcher.
@@ -70,6 +72,7 @@ func NewImportWatcher(log zerolog.Logger, master *crypto.MasterKey, instances li
 		store:     store,
 		emit:      emit,
 		baseURL:   baseURL,
+		helpStart: helpStart,
 	}
 }
 
@@ -103,24 +106,32 @@ func (w *ImportWatcher) tick(ctx context.Context) {
 		w.log.Warn().Err(err).Msg("list sonarr instances failed")
 		return
 	}
+	var waiting []blockedImport
 	for _, inst := range instances {
 		mine := slices.DeleteFunc(slices.Clone(open), func(d *domain.OpenImport) bool { return d.InstanceID != inst.ID })
 		if len(mine) > 0 {
-			w.checkInstance(ctx, inst, mine)
+			waiting = append(waiting, w.checkInstance(ctx, inst, mine)...)
 		}
 	}
+	w.help(ctx, waiting)
 }
 
 // checkInstance looks at one instance's open imports. When Sonarr does not
-// answer, the state stays and the next look follows the normal schedule.
-func (w *ImportWatcher) checkInstance(ctx context.Context, inst domain.SonarrInstance, open []*domain.OpenImport) {
+// answer, the state stays and the next look follows the normal schedule. It
+// returns the blocked imports to help with, for which nothing is stored yet.
+func (w *ImportWatcher) checkInstance(ctx context.Context, inst domain.SonarrInstance, open []*domain.OpenImport) (waiting []blockedImport) {
 	log := w.log.With().Str("instance", inst.Name).Logger()
 	results := w.askSonarr(ctx, log, inst, open)
 	// Stored and announced on the caller's context: a result is announced only
 	// by the call that stores it, so Sonarr's time limit must not end it.
 	for i, a := range results {
-		w.record(ctx, log, open[i], w.helpBlocked(ctx, log, inst, open[i], a))
+		if b := (blockedImport{inst: inst, log: log, d: open[i], asked: a}); b.needsHelp() {
+			waiting = append(waiting, b)
+		} else {
+			w.record(ctx, log, b.d, b.asked.result)
+		}
 	}
+	return waiting
 }
 
 // askedImport is a judgement with the queue entry it is about, nil when Sonarr's

@@ -78,8 +78,8 @@ func TestSonarrInstances_ReplaceDefaultsRoundTripAndPlaceholders(t *testing.T) {
 					if len(fp.queryRowArgs) != 16 || fp.queryRowArgs[15] != id || !strings.Contains(fp.queryRowSQL, "api_key_enc = $14, api_key_nonce = $15 WHERE id = $16") {
 						t.Fatalf("key update placeholders: %s, %v", fp.queryRowSQL, fp.queryRowArgs)
 					}
-					enc, encOK := fp.queryRowArgs[12].([]byte)
-					nonce, nonceOK := fp.queryRowArgs[13].([]byte)
+					enc, encOK := fp.queryRowArgs[13].([]byte)
+					nonce, nonceOK := fp.queryRowArgs[14].([]byte)
 					if !encOK || !nonceOK {
 						t.Fatal("missing encrypted key arguments")
 					}
@@ -171,12 +171,12 @@ func TestSonarrInstances_Create_EncryptsKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	// enc + nonce appended as args 14 and 15.
-	if len(fp.queryRowArgs) != 15 {
-		t.Fatalf("want 15 queryRow args, got %d", len(fp.queryRowArgs))
+	// enc + nonce appended as args 15 and 16.
+	if len(fp.queryRowArgs) != 16 {
+		t.Fatalf("want 16 queryRow args, got %d", len(fp.queryRowArgs))
 	}
-	enc, _ := fp.queryRowArgs[13].([]byte)
-	nonce, _ := fp.queryRowArgs[14].([]byte)
+	enc, _ := fp.queryRowArgs[14].([]byte)
+	nonce, _ := fp.queryRowArgs[15].([]byte)
 	if len(enc) == 0 || string(enc) == "super-secret" {
 		t.Fatalf("api key not encrypted at rest")
 	}
@@ -216,8 +216,8 @@ func TestSonarrInstances_Update_EmptyKeyPreservesExisting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("update: %v", err)
 	}
-	// 12 SET args + id (no enc/nonce) = 13.
-	if len(fp.queryRowArgs) != 13 {
+	// 13 SET args + id (no enc/nonce) = 14.
+	if len(fp.queryRowArgs) != 14 {
 		t.Errorf("empty key must not write enc/nonce; got %d args", len(fp.queryRowArgs))
 	}
 }
