@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-17
+
 ### Added
 
 - **Help with blocked Sonarr imports.** Turn it on per Sonarr instance under
