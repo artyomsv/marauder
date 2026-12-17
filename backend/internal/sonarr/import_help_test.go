@@ -238,15 +238,18 @@ func TestImportHelp_LeavesSamplesOut(t *testing.T) {
 		files []string
 		// reasons are Sonarr's rejections in its list, by file.
 		reasons  map[string]string
-		imported string
+		imported []string
 	}{
 		"marked by sonarr": {files: []string{real, "extra/S04E01.480p.mkv"},
-			reasons: map[string]string{"extra/S04E01.480p.mkv": "Sample"}, imported: real},
+			reasons: map[string]string{"extra/S04E01.480p.mkv": "Sample"}, imported: []string{real}},
 		"series unknown, folder": {files: []string{"Sample/S04E01.480p.mkv", real},
-			reasons: map[string]string{"Sample/S04E01.480p.mkv": "Unknown Series", real: "Unknown Series"}, imported: real},
+			reasons: map[string]string{"Sample/S04E01.480p.mkv": "Unknown Series", real: "Unknown Series"}, imported: []string{real}},
 		"series unknown, name": {files: []string{real, "S04E01.480p-sample.mkv"},
-			reasons: map[string]string{"S04E01.480p-sample.mkv": "Unknown Series", real: "Unknown Series"}, imported: real},
-		"a series called sample": {files: []string{"The.Sample.S04E01.mkv"}, imported: "The.Sample.S04E01.mkv"},
+			reasons: map[string]string{"S04E01.480p-sample.mkv": "Unknown Series", real: "Unknown Series"}, imported: []string{real}},
+		"a series called sample": {files: []string{"The.Sample.S04E01.mkv"}, imported: []string{"The.Sample.S04E01.mkv"}},
+		"the word in an episode's title": {files: []string{"S04E01.mkv", "S04E02.Free.Sample.mkv"},
+			imported: []string{"S04E01.mkv", "S04E02.Free.Sample.mkv"}},
+		"a sample without a number": {files: []string{"sample.480p.mkv", real}, imported: []string{real}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := importFiles(tc.files...)
@@ -260,8 +263,12 @@ func TestImportHelp_LeavesSamplesOut(t *testing.T) {
 			// Without a quality in the title, the files' names decide it.
 			store.open[0].DisplayName = "TEST Сезон: 4"
 			w.tick(context.Background())
-			if len(sonarr.imported) != 1 || sonarr.imported[0].Path != "/dl/"+tc.imported {
-				t.Errorf("imported %+v, want only %s; note %q", sonarr.imported, tc.imported, store.open[0].HelpNote)
+			var got []string
+			for _, a := range sonarr.imported {
+				got = append(got, strings.TrimPrefix(a.Path, "/dl/"))
+			}
+			if !slices.Equal(got, tc.imported) {
+				t.Errorf("imported %v, want %v; note %q", got, tc.imported, store.open[0].HelpNote)
 			}
 		})
 	}

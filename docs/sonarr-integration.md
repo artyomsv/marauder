@@ -171,7 +171,7 @@ It stays careful:
 
 - The episodes must be clear from the file names, with the same rules as for a
   readable name. Files like `04. Серия.mkv` stay blocked. Nothing is guessed, and
-  two files for one episode stop the help.
+  two files for one episode stop the help. Sample files do not count.
 - Marauder first asks Sonarr about the assigned files. A file that Sonarr still
   rejects, for example because it is not an upgrade or was imported already, is
   not imported.
