@@ -129,6 +129,8 @@ func requestImport(ctx context.Context, log zerolog.Logger, inst *domain.SonarrI
 		return "", refusal("Sonarr finds no video files in the download")
 	}
 
+	files = withoutSamples(files)
+
 	// The same rules as for a name on delivery: clear episodes, one quality,
 	// and Sonarr reads the result as this series.
 	req := TitleRequest{TopicID: d.TopicID, TrackerTitle: d.DisplayName, TorrentName: entry.Title, ClientCanName: true}
@@ -167,6 +169,19 @@ func requestImport(ctx context.Context, log zerolog.Logger, inst *domain.SonarrI
 		return "", err
 	}
 	return fmt.Sprintf("%d of %d files", len(accepted), len(files)), nil
+}
+
+// withoutSamples leaves out sample files. A sample has its episode's number and
+// often another quality, but is not a second copy. Sonarr marks samples only
+// when it knows the series, so the name counts too. When nothing else would be
+// left, as for a series called "Sample", the files stay.
+func withoutSamples(files []ImportFile) []ImportFile {
+	for _, isSample := range []func(ImportFile) bool{ImportFile.rejectedAsSample, ImportFile.namedSample} {
+		if rest := slices.DeleteFunc(slices.Clone(files), isSample); len(rest) > 0 {
+			files = rest
+		}
+	}
+	return files
 }
 
 // knownQuality reports that a quality is not Sonarr's "Unknown" (id 0).

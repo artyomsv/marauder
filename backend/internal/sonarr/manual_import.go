@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // ImportFile is a video file of a finished download as Sonarr sees it.
@@ -23,6 +25,16 @@ type ImportFile struct {
 // Rejection is a reason why Sonarr would not import a file.
 type Rejection struct {
 	Reason string `json:"reason"`
+}
+
+func (f ImportFile) rejectedAsSample() bool {
+	return slices.ContainsFunc(f.Rejections, func(r Rejection) bool { return strings.EqualFold(r.Reason, "Sample") })
+}
+
+// namedSample reports the word "sample" in the file's name or folders.
+func (f ImportFile) namedSample() bool {
+	words := strings.FieldsFunc(strings.ToLower(f.RelativePath), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	return slices.Contains(words, "sample") || slices.Contains(words, "samples")
 }
 
 // ImportAssignment says what a file is. The same shape asks Sonarr for its
