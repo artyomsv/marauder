@@ -204,6 +204,9 @@ func assignEpisodes(ctx context.Context, client *Client, seriesID int, d *domain
 	taken := map[int]bool{}
 	present := 0
 	for _, f := range files {
+		if f.sample() {
+			continue // it carries the episode's number, but is not a second copy
+		}
 		season, numbers, ok := releasetitle.FileEpisodes(f.RelativePath, d.DisplayName+"\n"+entry.Title)
 		if !ok {
 			continue

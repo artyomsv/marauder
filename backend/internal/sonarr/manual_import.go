@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -23,6 +24,11 @@ type ImportFile struct {
 // Rejection is a reason why Sonarr would not import a file.
 type Rejection struct {
 	Reason string `json:"reason"`
+}
+
+// sample reports that Sonarr recognised the file as a sample.
+func (f *ImportFile) sample() bool {
+	return slices.ContainsFunc(f.Rejections, func(r Rejection) bool { return strings.EqualFold(r.Reason, "Sample") })
 }
 
 // ImportAssignment says what a file is. The same shape asks Sonarr for its

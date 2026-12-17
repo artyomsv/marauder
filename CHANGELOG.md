@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Help with blocked Sonarr imports works for releases with a sample.** The
+  sample counted as a second copy of its episode, so the download stayed blocked.
+
 ## [1.35.0] - 2026-12-17
 
 ### Added
