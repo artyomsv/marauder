@@ -203,6 +203,39 @@ type TopicDelivery struct {
 	// magnet delivery, a delivery from before migration 0017, or a torrent
 	// whose list could not be read or was too long to store.
 	Files []TorrentFile
+	// ImportState is what Sonarr did with the delivery, empty when nobody
+	// asks. ImportDetail is the imported episodes or Sonarr's reason.
+	ImportState  ImportState
+	ImportDetail string
+}
+
+// ImportState is the result of a delivery in Sonarr.
+type ImportState string
+
+// Import states. A blocked import can still become imported.
+const (
+	ImportPending  ImportState = "pending"
+	ImportImported ImportState = "imported"
+	ImportBlocked  ImportState = "blocked"
+)
+
+// OpenImport is a completed delivery whose import is not finished, with its
+// topic and the linked series.
+type OpenImport struct {
+	DeliveryID  uuid.UUID
+	TopicID     uuid.UUID
+	UserID      uuid.UUID
+	NotifierID  *uuid.UUID
+	Infohash    string
+	DisplayName string
+	URL         string
+	DeliveredAt time.Time
+	CompletedAt time.Time
+	State       ImportState
+	Detail      string
+	InstanceID  uuid.UUID
+	SeriesTVDB  int
+	SeriesTitle string
 }
 
 // InFlightDelivery is a not-yet-completed delivery joined with its topic's

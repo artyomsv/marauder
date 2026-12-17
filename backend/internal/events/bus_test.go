@@ -2,12 +2,14 @@ package events
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 
 	"github.com/artyomsv/marauder/backend/internal/domain"
+	"github.com/artyomsv/marauder/backend/internal/plugins/registry"
 )
 
 type fakeRecorder struct {
@@ -97,6 +99,30 @@ func TestEmit_EmptySeverity_DefaultsToInfo(t *testing.T) {
 	}
 	if notif.msg.Event != string(DownloadSubmitted) {
 		t.Errorf("msg.Event = %q, want download.submitted", notif.msg.Event)
+	}
+}
+
+// siteTracker is a tracker with public topic pages.
+type siteTracker struct{ registry.Tracker }
+
+func (siteTracker) Name() string { return "events-test-site" }
+func (siteTracker) CanParse(raw string) bool {
+	return strings.HasPrefix(raw, "https://tracker.example/")
+}
+func (siteTracker) Domains() []string { return []string{"tracker.example"} }
+
+func init() { registry.RegisterTracker(siteTracker{}) }
+
+// An indexer topic's URL holds the user's API key.
+func TestEmit_SecretSourceURL_IsNotSent(t *testing.T) {
+	bus, _, notif, _ := newBus(t)
+	tid := uuid.New()
+	bus.Emit(context.Background(), Event{
+		UserID: uuid.New(), TopicID: &tid, Type: ImportBlocked, Title: "X",
+		SourceURL: "torznab+https://indexer.example/api?apikey=TEST-SECRET",
+	})
+	if notif.called != 1 || notif.msg.SourceURL != "" {
+		t.Errorf("sent %d messages with SourceURL %q, want one without it", notif.called, notif.msg.SourceURL)
 	}
 }
 

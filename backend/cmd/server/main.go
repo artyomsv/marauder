@@ -307,6 +307,10 @@ func run() error {
 		}
 	}()
 
+	// What Sonarr did with finished downloads (artyomsv/marauder#285). The
+	// progress watcher marks them, so without it there is nothing to ask about.
+	go sonarr.NewImportWatcher(logger, master, sonarrInstancesRepo, deliveriesRepo, bus, cfg.PublicBaseURL).Start(rootCtx)
+
 	// HTTP server
 	router := api.NewRouter(api.Deps{
 		Cfg:             cfg,

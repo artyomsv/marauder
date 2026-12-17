@@ -18,7 +18,8 @@ export interface WireEvent {
 
 const PERSISTED = new Set([
   "topic.added", "topic.reset", "release.found", "download.submitted",
-  "download.completed", "check.failed", "session.expired",
+  "download.completed", "import.completed", "import.blocked", "check.failed",
+  "session.expired",
 ]);
 
 // applyEvent routes one live event into the React Query cache / check store.
@@ -34,6 +35,12 @@ export function applyEvent(qc: QueryClient, ev: WireEvent): void {
       if (topicId) patchDeliveryProgress(qc, topicId, ev);
       return;
     }
+    // The import result is part of the topic's status.
+    case "import.completed":
+    case "import.blocked":
+    case "import.updated":
+      if (topicId) qc.invalidateQueries({ queryKey: QK.topicStatus(topicId) });
+      return;
     case "download.completed": {
       // The completed event carries no infohash in Data (only title/body), so
       // there's nothing to patch by hash — refetch the topic's status to pick

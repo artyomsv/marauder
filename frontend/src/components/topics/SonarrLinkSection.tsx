@@ -42,6 +42,8 @@ export function SonarrLinkSection({ topic, clientId }: SonarrLinkSectionProps) {
       setLink(next);
       setChoosing(false);
       setChoice(null);
+      // The status says whether Sonarr is still asked about the downloads.
+      void queryClient.invalidateQueries({ queryKey: QK.topicStatus(topic.ID) });
       return queryClient.invalidateQueries({ queryKey: QK.topics });
     },
   });

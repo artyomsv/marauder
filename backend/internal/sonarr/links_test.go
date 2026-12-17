@@ -413,7 +413,7 @@ func TestClient_GrabsByDownloadID_ReadsEveryPage(t *testing.T) {
 		if page == "2" {
 			rec.Series = testSeries(8, 800, "TEST B")
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"totalRecords": grabsPageSize + 1, "records": []HistoryRecord{rec}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"totalRecords": pageSize + 1, "records": []HistoryRecord{rec}})
 	}))
 	t.Cleanup(srv.Close)
 	got, err := NewClient(srv.URL, "k", 5*time.Second).GrabsByDownloadID(context.Background(), "abc")

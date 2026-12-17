@@ -7,6 +7,7 @@ import { QK } from "@/lib/queryKeys";
 import { useT } from "@/i18n";
 import { useSseStatus } from "@/lib/sse-status";
 import { cn } from "@/lib/utils";
+import { ImportResults } from "./ImportResults";
 
 interface DeliveryStatusProps {
   topicId: string;
@@ -156,6 +157,10 @@ export function DeliveryStatus({ topicId }: DeliveryStatusProps) {
           </div>
         </div>
       )}
+      <ImportResults
+        episodes={seasons.flatMap((g) => g.items.map((it) => it.delivery))}
+        releases={loose}
+      />
     </div>
   );
 }

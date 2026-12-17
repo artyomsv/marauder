@@ -274,6 +274,15 @@ var (
 		[]string{"outcome"}, // created|updated|duplicate|no_tracker|disallowed|error
 	)
 
+	// SonarrImportsTotal counts import results of finished downloads.
+	SonarrImportsTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "marauder_sonarr_imports_total",
+			Help: "Import results Sonarr reported for finished downloads.",
+		},
+		[]string{"result"}, // imported|blocked|error
+	)
+
 	// SonarrLinksTotal counts automatic topic-to-series link decisions by outcome.
 	SonarrLinksTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{

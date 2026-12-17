@@ -18,8 +18,13 @@ const (
 	DownloadSubmitted Type = "download.submitted"
 	DownloadProgress  Type = "download.progress"
 	DownloadCompleted Type = "download.completed"
-	CheckFailed       Type = "check.failed"
-	SessionExpired    Type = "session.expired"
+	ImportCompleted   Type = "import.completed"
+	ImportBlocked     Type = "import.blocked"
+	// ImportUpdated is a new reason for the same result: open pages show it,
+	// nobody is notified again.
+	ImportUpdated  Type = "import.updated"
+	CheckFailed    Type = "check.failed"
+	SessionExpired Type = "session.expired"
 )
 
 // Policy describes the routing for one event type.
@@ -39,6 +44,9 @@ var policies = map[Type]Policy{
 	DownloadSubmitted: {Persist: true, Notifiable: true, SSE: true},
 	DownloadProgress:  {Persist: false, Notifiable: false, SSE: true},
 	DownloadCompleted: {Persist: true, Notifiable: true, SSE: true},
+	ImportCompleted:   {Persist: true, Notifiable: true, SSE: true},
+	ImportBlocked:     {Persist: true, Notifiable: true, SSE: true},
+	ImportUpdated:     {Persist: false, Notifiable: false, SSE: true},
 	CheckFailed:       {Persist: true, Notifiable: true, SSE: true},
 	SessionExpired:    {Persist: true, Notifiable: true, SSE: true},
 }

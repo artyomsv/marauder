@@ -111,8 +111,8 @@ func TestDeliveries_ListForTopic(t *testing.T) {
 	clientID := uuid.New()
 	now := time.Date(2026, 5, 30, 12, 0, 0, 0, time.UTC)
 
-	rows := pgxmock.NewRows([]string{"id", "topic_id", "infohash", "label", "client_id", "delivered_at"}).
-		AddRow(id1, topicID, "hash1", "s01e01", &clientID, now)
+	rows := pgxmock.NewRows([]string{"id", "topic_id", "infohash", "label", "client_id", "delivered_at", "import_state", "import_detail"}).
+		AddRow(id1, topicID, "hash1", "s01e01", &clientID, now, domain.ImportBlocked, "TEST reason")
 	mock.ExpectQuery(`SELECT id, topic_id, infohash, label, client_id, delivered_at`).
 		WithArgs(topicID).
 		WillReturnRows(rows)
@@ -127,6 +127,9 @@ func TestDeliveries_ListForTopic(t *testing.T) {
 	if got[0].Infohash != "hash1" || got[0].Label != "s01e01" {
 		t.Errorf("unexpected delivery: %+v", got[0])
 	}
+	if got[0].ImportState != domain.ImportBlocked || got[0].ImportDetail != "TEST reason" {
+		t.Errorf("import result not scanned: %+v", got[0])
+	}
 	if got[0].ClientID == nil || *got[0].ClientID != clientID {
 		t.Errorf("client id not scanned: %+v", got[0].ClientID)
 	}
@@ -137,7 +140,7 @@ func TestDeliveries_MarkCompleted_ReturnsTrueOnTransition(t *testing.T) {
 	t.Cleanup(func() { assertExpectationsMet(t, mock) })
 
 	deliveryID := uuid.New()
-	mock.ExpectExec(`UPDATE topic_deliveries SET completed_at = now\(\) WHERE id = \$1 AND completed_at IS NULL`).
+	mock.ExpectExec(`(?s)UPDATE topic_deliveries d\s+SET completed_at = now\(\).*WHERE d\.id = \$1 AND d\.completed_at IS NULL`).
 		WithArgs(deliveryID).
 		WillReturnResult(pgconn.NewCommandTag("UPDATE 1"))
 
@@ -155,7 +158,7 @@ func TestDeliveries_MarkCompleted_ReturnsFalseWhenAlreadyComplete(t *testing.T) 
 	t.Cleanup(func() { assertExpectationsMet(t, mock) })
 
 	deliveryID := uuid.New()
-	mock.ExpectExec(`UPDATE topic_deliveries SET completed_at = now\(\) WHERE id = \$1 AND completed_at IS NULL`).
+	mock.ExpectExec(`(?s)UPDATE topic_deliveries d\s+SET completed_at = now\(\).*WHERE d\.id = \$1 AND d\.completed_at IS NULL`).
 		WithArgs(deliveryID).
 		WillReturnResult(pgconn.NewCommandTag("UPDATE 0"))
 

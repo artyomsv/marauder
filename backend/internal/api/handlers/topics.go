@@ -602,6 +602,9 @@ type deliveryStatusItem struct {
 	DeliveredAt time.Time `json:"delivered_at"`
 	State       string    `json:"state"`
 	PercentDone *float64  `json:"percent_done"`
+	// What Sonarr did with it: "", pending, imported or blocked.
+	ImportState  string `json:"import_state"`
+	ImportDetail string `json:"import_detail"`
 }
 
 // Status handles GET /topics/{id}/status. It lists what the topic has
@@ -651,6 +654,9 @@ func (h *Topics) Status(w http.ResponseWriter, r *http.Request) {
 			Infohash:    d.Infohash,
 			DeliveredAt: d.DeliveredAt,
 			State:       "delivered",
+
+			ImportState:  string(d.ImportState),
+			ImportDetail: d.ImportDetail,
 		}
 		if st, ok := live[strings.ToLower(d.Infohash)]; ok {
 			pct := st.PercentDone

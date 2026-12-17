@@ -13,10 +13,12 @@ function ev(id: number, type: string, at: string, severity: TopicEvent["severity
 }
 
 describe("events catalog", () => {
-  it("exposes the four notifiable groups", () => {
+  it("exposes the notifiable groups", () => {
     expect(NOTIFIABLE_EVENTS).toContain("release.found");
     expect(NOTIFIABLE_EVENTS).toContain("download.submitted");
     expect(NOTIFIABLE_EVENTS).toContain("download.completed");
+    expect(NOTIFIABLE_EVENTS).toContain("import.completed");
+    expect(NOTIFIABLE_EVENTS).toContain("import.blocked");
     expect(NOTIFIABLE_EVENTS).toContain("check.failed");
   });
   it("keeps session.expired in the flattened default so the errors group still delivers it", () => {

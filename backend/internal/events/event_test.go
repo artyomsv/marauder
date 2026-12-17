@@ -14,6 +14,9 @@ func TestPolicyFor(t *testing.T) {
 		{DownloadSubmitted, true, true, true},
 		{DownloadProgress, false, false, true},
 		{DownloadCompleted, true, true, true},
+		{ImportCompleted, true, true, true},
+		{ImportBlocked, true, true, true},
+		{ImportUpdated, false, false, true},
 		{CheckFailed, true, true, true},
 		{SessionExpired, true, true, true},
 	}
@@ -37,7 +40,7 @@ func TestPolicyFor_Unknown_DefaultsToInert(t *testing.T) {
 
 func TestNotifiableTypes(t *testing.T) {
 	got := NotifiableTypes()
-	want := map[Type]bool{ReleaseFound: true, DownloadSubmitted: true, DownloadCompleted: true, CheckFailed: true, SessionExpired: true}
+	want := map[Type]bool{ReleaseFound: true, DownloadSubmitted: true, DownloadCompleted: true, ImportCompleted: true, ImportBlocked: true, CheckFailed: true, SessionExpired: true}
 	if len(got) != len(want) {
 		t.Fatalf("got %d notifiable types, want %d", len(got), len(want))
 	}
