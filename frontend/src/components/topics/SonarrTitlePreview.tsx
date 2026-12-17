@@ -37,10 +37,15 @@ export function SonarrTitlePreview({ topicId, instanceId, tvdbId }: SonarrTitleP
     ["title", data.title || t("topics.sonarrPreview.unchanged")],
     ["series", seriesLabel(data.series)],
     ["episodes", data.numbering || t("topics.sonarrPreview.unclear")],
+    ...(data.title
+      ? [["formats", data.custom_formats.join(", ") || t("topics.sonarrPreview.noFormats")] as [string, string]]
+      : []),
     ["mode", t(`topics.sonarrPreview.mode.${data.series.type}`)],
   ];
   const notes = [
     !data.title && t(`topics.sonarrPreview.result.${data.result}`),
+    data.lost_formats.length > 0 &&
+      `${t("topics.sonarrPreview.lostFormats")} ${data.lost_formats.join(", ")}`,
     data.gaps && t("topics.sonarrPreview.gaps"),
     !data.files_known && t("topics.sonarrPreview.noFiles"),
   ].filter((note) => note !== false);

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -162,4 +163,54 @@ func numberingOf(t *testing.T, title string) releasetitle.Numbering {
 		t.Fatal(err)
 	}
 	return built.Numbering
+}
+
+// A right series and episode do not prove that the user's custom formats still
+// match, so Sonarr is asked about the tracker's own text as well.
+func TestTitler_ComparesCustomFormats(t *testing.T) {
+	const trackerTitle = "Тест (1970) WEB-DL 1080p (сезон 4, серии 1-2 из 6) TEST Studio"
+	for name, tc := range map[string]struct {
+		lost   string // a format that matches only the tracker's text
+		broken bool
+		want   []string
+	}{
+		"nothing lost":         {},
+		"one lost":             {lost: "TEST lost", want: []string{"TEST lost"}},
+		"second request fails": {broken: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				out := ParseResult{
+					Series: testSeries(7, 700, "TEST Show"), Episode: &ParsedEpisode{SeasonNumber: 4, EpisodeNumbers: []int{1, 2}},
+					Formats: []CustomFormat{{Name: "TEST kept"}},
+				}
+				if strings.Contains(r.URL.Query().Get("title"), "серии") {
+					if tc.broken {
+						w.WriteHeader(http.StatusInternalServerError)
+						return
+					}
+					if tc.lost != "" {
+						out.Formats = append(out.Formats, CustomFormat{Name: tc.lost})
+					}
+				}
+				_ = json.NewEncoder(w).Encode(out)
+			}))
+			defer srv.Close()
+			id := uuid.New()
+			links := &fakeLinks{rows: map[uuid.UUID]*domain.SonarrLink{id: {
+				TopicID: id, Series: domain.SonarrSeries{ID: 7, TVDBID: 700, Title: "TEST Show", Type: "standard"}, NormalizeTitle: true,
+			}}}
+			inst := &domain.SonarrInstance{Enabled: true, URL: srv.URL}
+			got := NewTitler(zerolog.Nop(), nil, links, fakeTitleInstances{inst: inst}).ReleaseTitle(context.Background(), TitleRequest{
+				TopicID: id, TrackerTitle: trackerTitle, ClientCanName: true,
+				Files: []domain.TorrentFile{{Path: "S04E01.mkv"}, {Path: "S04E02.mkv"}},
+			})
+			if got.Title != "TEST Show S04E01-E02 WEB-DL 1080p TEST Studio" || !slices.Equal(got.Formats, []string{"TEST kept"}) {
+				t.Errorf("got %+v", got)
+			}
+			if !slices.Equal(got.LostFormats, tc.want) || strings.Contains(got.Note, "TEST lost") != (tc.lost != "") {
+				t.Errorf("lost = %v, note %q, want %v", got.LostFormats, got.Note, tc.want)
+			}
+		})
+	}
 }

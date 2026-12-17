@@ -43,7 +43,7 @@ func Build(in Input) (*Title, error) {
 	if err != nil {
 		return nil, err
 	}
-	ev, err := readEvidence(in.TrackerTitle, in.TorrentName, videos)
+	ev, err := readEvidence(in, videos)
 	if err != nil {
 		return nil, err
 	}
@@ -69,18 +69,39 @@ func (t *Title) WithYear() (name string, ok bool) {
 	return t.render(t.series + " " + year), true
 }
 
+// TrackerText is the release part of the tracker title as the tracker wrote it,
+// behind the same series and episodes. Comparing how Sonarr reads the two shows
+// whether the name lost something. Empty when the title has no such part.
+func (t *Title) TrackerText() string {
+	if strings.TrimSpace(t.evidence.tracker) == "" {
+		return ""
+	}
+	return t.series + " " + t.Numbering.String() + " " + t.evidence.tracker
+}
+
 func (t *Title) render(series string) string {
-	parts := append([]string{series, t.Numbering.String()}, t.evidence.parts...)
-	name, group := strings.Join(parts, " "), ""
+	name, group := series+" "+t.Numbering.String(), ""
 	if t.evidence.group != "" {
 		group = "-" + t.evidence.group
 	}
-	// The studios are free text and the only part without a fixed size.
-	for _, s := range t.evidence.studios {
-		if len(name)+1+len(s)+len(group) > maxLength {
-			break
+	// The tracker's words go last, because a group at their end is read only
+	// there. When the name gets too long, the torrent's own words go first.
+	room := maxLength - len(name) - len(group)
+	fit := func(words []string) string {
+		var b strings.Builder
+		for _, w := range words {
+			if room < len(w)+1 {
+				break
+			}
+			room -= len(w) + 1
+			b.WriteString(" " + w)
 		}
-		name += " " + s
+		return b.String()
 	}
-	return name + group
+	added, body := fit(t.evidence.added), fit(t.evidence.body)
+	name += added + fit(t.evidence.extra) + body
+	if !strings.HasSuffix(name, group) {
+		name += group
+	}
+	return name
 }

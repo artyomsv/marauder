@@ -46,13 +46,15 @@ var (
 		exactToken(`WEB`, "WEB"),
 	}
 	resolutionRules = []rule{
-		token(`3840[xх]2160|2160[pр]|4K|UHD`, "2160p"),
+		token(`3840[xх]2160|2160[pр]|4K`, "2160p"),
 		token(`1920[xх]1080|1080[pр]`, "1080p"),
 		token(`1080i`, "1080i"),
 		token(`1280[xх]720|720[pр]`, "720p"),
 		token(`576[pр]`, "576p"),
 		token(`480[pр]`, "480p"),
 	}
+	// UHD is a resolution only when nothing else is: "UHD BDRip 1080p" is 1080p.
+	uhdRules = []rule{token(`UHD`, "2160p")}
 	// Everything below may appear more than once in a title.
 	versionRules = []rule{
 		exactToken(`PROPER|Proper`, "PROPER"),
@@ -70,7 +72,10 @@ var (
 		exactToken(`DV`, "DV"),
 		token(`SDR`, "SDR"),
 		token(`Hybrid`, "Hybrid"),
+		// With the hyphen Sonarr reads a release group "bit".
+		token(`8-?bits?`, "8bit"),
 		token(`10-?bits?`, "10bit"),
+		token(`12-?bits?`, "12bit"),
 		token(`HEVC`, "HEVC"),
 		token(`AVC`, "AVC"),
 		token(`[HН][ .]?265`, "H265"),
@@ -84,7 +89,7 @@ var (
 	audioRules = []rule{
 		token(`TrueHD`, "TrueHD"),
 		token(`Atmos`, "Atmos"),
-		token(`DTS-?HD(?:[ ._-]*MA)?`, "DTS-HD MA"),
+		token(`DTS-?HD(?:[ ._-]*MA)?`, ""),
 		token(`DTS`, "DTS"),
 		token(`(?:DDP|DD\+|E-?AC-?3)(?:[ ._]*[257]\.[01])?`, ""),
 		token(`(?:DD|AC-?3)(?:[ ._]*[257]\.[01])?`, ""),
@@ -106,10 +111,18 @@ var (
 		exactToken(`VO`, "VO"),
 	}
 
-	// Subtitle languages are not audio languages: "Sub (Rus, Eng)", "Sub Rus".
-	subsRe = regexp.MustCompile(wordStart + `(?:Subs?|Subtitles|Сабы|Субтитры|Субтитри)(?:[ .:]*(?:\([^()]*\)|\[[^\[\]]*\])|[ .:]+(?:(?:Rus|Ukr|Eng|Рус|Укр|Англ?)(?:[ ,/]+|$))+|$|[^\pL\pN])`)
-	// The studio in brackets right after a voice marker: "MVO (LostFilm)".
-	studioRe = regexp.MustCompile(`(?:Dub|MVO|DVO|AVO|VO)\s*[(\[]([^()\[\]]{1,80})[)\]]`)
+	// Words for a voice-over that are kept as written.
+	voiceWords = []rule{token(`(?:много|двух|одно)голос\pL*|закадров\pL*|дублир\pL*`, "")}
+	// Spellings of the two lists above that Sonarr does not read.
+	spellingRules = []rule{
+		token(`Рус|Русский|Русская`, "Russian"),
+		token(`Укр|Український|Українська`, "Ukrainian"),
+		token(`Англ|Английский|Анг`, "English"),
+		token(`Jap|Jpn|Яп|Японский`, "Japanese"),
+		token(`Дубляж|Дублированный`, "Dub"),
+		exactToken(`МВО`, "MVO"),
+	}
+
 	// A scene-style group at the end of a name: "...H.264-NTb".
 	groupRe    = regexp.MustCompile(`-([A-Za-z0-9]{2,20})$`)
 	notGroup   = []string{"dl", "rip", "avc", "hevc", "hd", "ma", "remux", "ray", "dlrip"}
@@ -118,26 +131,50 @@ var (
 	fileVersionRe = regexp.MustCompile(`(?i)\dv([2-9])` + wordEnd)
 )
 
+// replace puts to(token) in place of every token re finds. The token is the
+// first group of re and has a separator or an end of the text on both sides.
+func replace(re *regexp.Regexp, text string, to func(string) string) string {
+	var b strings.Builder
+	for {
+		m := re.FindStringSubmatchIndex(text)
+		if m == nil {
+			b.WriteString(text)
+			return b.String()
+		}
+		b.WriteString(text[:m[2]])
+		b.WriteString(to(text[m[2]:m[3]]))
+		text = text[m[3]:]
+	}
+}
+
+// with is a replacement that does not depend on the token.
+func with(value string) func(string) string { return func(string) string { return value } }
+
 // apply returns the distinct values the rules find in text, in rule order.
 func apply(rules []rule, text string) []string {
 	var out []string
 	for _, r := range rules {
-		for {
-			m := r.re.FindStringSubmatchIndex(text)
-			if m == nil {
-				break
-			}
+		text = replace(r.re, text, func(token string) string {
 			value := r.out
 			if value == "" {
-				value = strings.Join(strings.Fields(text[m[2]:m[3]]), " ")
+				value = strings.Join(strings.Fields(token), " ")
 			}
 			if !slices.Contains(out, value) {
 				out = append(out, value)
 			}
-			text = text[:m[2]] + strings.Repeat(" ", m[3]-m[2]) + text[m[3]:]
-		}
+			return " "
+		})
 	}
 	return out
+}
+
+func sources(text string) []string { return apply(sourceRules, text) }
+
+func resolutions(text string) []string {
+	if found := apply(resolutionRules, text); len(found) > 0 {
+		return found
+	}
+	return apply(uhdRules, text)
 }
 
 // firstOf returns the values of the first text that has any. The texts go
@@ -153,10 +190,10 @@ func firstOf(rules []rule, texts []string) []string {
 
 // single is firstOf for a property a release has only once. A text that names
 // several values leaves the answer to the next text.
-func single(rules []rule, texts []string) (string, error) {
+func single(read func(string) []string, texts []string) (string, error) {
 	mixed := false
 	for _, text := range texts {
-		v := apply(rules, text)
+		v := read(text)
 		if len(v) == 1 {
 			return v[0], nil
 		}
@@ -172,12 +209,12 @@ func single(rules []rule, texts []string) (string, error) {
 // tracks separated by "+". MVO, DVO, AVO, VO and Dub are the abbreviations of
 // Russian-speaking trackers for a voice-over, so a track with such a marker
 // and no language is Russian: left out, Sonarr would take the release for the
-// original language.
+// original language. A studio alone says nothing about the language.
 func languages(text string) []string {
 	var out []string
-	for _, track := range strings.Split(subsRe.ReplaceAllString(text, " "), "+") {
+	for _, track := range strings.Split(replace(subsRe, text, with(" ")), "+") {
 		found := apply(languageRules, track)
-		if len(found) == 0 && len(apply(voiceRules, track)) > 0 {
+		if len(found) == 0 && len(apply(voiceRules, track))+len(apply(voiceWords, track)) > 0 {
 			found = []string{"Russian"}
 		}
 		for _, l := range found {
@@ -189,62 +226,99 @@ func languages(text string) []string {
 	return out
 }
 
-// evidence is what a title says about a release besides what it contains.
+// evidence is what is known about a release besides what it contains.
 type evidence struct {
-	parts   []string // in title order
-	studios []string
-	group   string
+	// added are properties the tracker title does not name in a way Sonarr
+	// reads; body is the rest of the tracker title; extra are words only the
+	// torrent's own names have.
+	added, body, extra []string
+	group              string
+	// tracker is the release part of the tracker title before any change
+	// other than the subtitles'.
+	tracker string
 }
 
-// readEvidence collects the release properties. videos are the delivered
-// video files; their names are the last resort for each property.
-func readEvidence(trackerTitle, torrentName string, videos []string) (evidence, error) {
-	names := make([]string, 0, len(videos))
+// readEvidence collects the release properties. The tracker title keeps its
+// words; the torrent's name and then the delivered video files fill in what it
+// leaves open.
+func readEvidence(in Input, videos []string) (evidence, error) {
+	files := make([]string, 0, len(videos))
 	for _, v := range videos {
-		names = append(names, strings.TrimSuffix(path.Base(v), path.Ext(v)))
+		files = append(files, withoutSite(strings.TrimSuffix(path.Base(v), path.Ext(v))))
 	}
-	if slices.Contains(videoExt, strings.ToLower(path.Ext(torrentName))) {
-		torrentName = strings.TrimSuffix(torrentName, path.Ext(torrentName))
+	torrent := in.TorrentName
+	if slices.Contains(videoExt, strings.ToLower(path.Ext(torrent))) {
+		torrent = strings.TrimSuffix(torrent, path.Ext(torrent))
 	}
-	texts := []string{trackerTitle, torrentName, strings.Join(names, "\n")}
+	torrent = withoutSite(torrent)
+	ev := evidence{tracker: releasePart(in.TrackerTitle)}
+	title := withoutIdentity(ev.tracker, in.Series.Title)
+	ev.tracker = replace(subsRe, ev.tracker, with("Subs"))
+	names := []string{torrent, strings.Join(files, "\n")}
+	texts := append([]string{title}, names...)
 
-	source, err := single(sourceRules, texts)
+	source, err := single(sources, texts)
 	if err != nil {
 		return evidence{}, err
 	}
-	resolution, err := single(resolutionRules, texts)
+	resolution, err := single(resolutions, texts)
 	if err != nil {
 		return evidence{}, err
 	}
-	var ev evidence
-	add := func(values ...string) {
-		for _, v := range values {
-			if v != "" {
-				ev.parts = append(ev.parts, v)
-			}
+	if v := fileVersion(files); v != "" {
+		ev.added = append(ev.added, v)
+	}
+	if source != "" && !slices.Contains(sources(title), source) {
+		ev.added = append(ev.added, source)
+	}
+	if resolution != "" && !slices.Contains(resolutions(title), resolution) {
+		ev.added = append(ev.added, resolution)
+	}
+	for _, rules := range [][]rule{versionRules, videoRules, audioRules} {
+		if len(apply(rules, title)) == 0 {
+			ev.added = append(ev.added, firstOf(rules, names)...)
 		}
 	}
-	add(firstOf(versionRules, texts)...)
-	add(fileVersion(names), source, resolution)
-	add(firstOf(videoRules, texts)...)
-	add(firstOf(audioRules, texts)...)
-	for _, text := range texts {
-		if l := languages(text); len(l) > 0 {
-			add(l...)
-			break
+	spoken := make([]string, 0, len(files)+1)
+	for _, name := range append([]string{torrent}, files...) {
+		// Without a quality nothing tells the episode's title from the release.
+		if text, ok := afterQuality(name); ok {
+			spoken = append(spoken, text)
 		}
 	}
-	add(firstOf(voiceRules, texts)...)
-	for _, m := range studioRe.FindAllStringSubmatch(trackerTitle, -1) {
-		if s := clean(m[1]); s != "" && !slices.Contains(ev.studios, s) {
-			ev.studios = append(ev.studios, s)
-		}
+	ev.added = append(ev.added, missingLanguages(title, spoken)...)
+	if len(apply(voiceRules, title)) == 0 {
+		ev.added = append(ev.added, firstOf(voiceRules, names)...)
 	}
-	if subsRe.MatchString(trackerTitle) {
-		ev.studios = append(ev.studios, "Subs")
-	}
-	ev.group = releaseGroup(append([]string{trackerTitle, torrentName}, names...))
+
+	ev.body = titleWords(title, source, resolution)
+	ev.group = releaseGroup(append([]string{in.TrackerTitle, torrent}, files...))
+	ev.extra = extraWords(torrent, files, append(slices.Clone(ev.added), ev.body...), ev.group)
 	return ev, nil
+}
+
+func withoutSite(name string) string {
+	return strings.TrimSpace(siteRe.ReplaceAllString(name, " "))
+}
+
+// missingLanguages returns the audio languages to write down: the Russian that
+// a voice marker in the title implies, or those of the names when the title
+// has none.
+func missingLanguages(title string, names []string) []string {
+	found := languages(title)
+	if len(found) > 0 {
+		named := apply(languageRules, replace(subsRe, title, with(" ")))
+		if slices.Contains(found, "Russian") && !slices.Contains(named, "Russian") {
+			return []string{"Russian"}
+		}
+		return nil
+	}
+	for _, name := range names {
+		if l := languages(name); len(l) > 0 {
+			return l
+		}
+	}
+	return nil
 }
 
 // fileVersion is the version all files share, "" when they differ or have none.
@@ -271,8 +345,8 @@ func releaseGroup(names []string) string {
 		if m == nil || onlyDigits.MatchString(m[1]) || slices.Contains(notGroup, strings.ToLower(m[1])) {
 			continue
 		}
-		if episodeRe.MatchString(m[1]) || len(seasonsIn(m[1])) > 0 {
-			continue // "S04E01-E02", "S01-S02"
+		if episodeRe.MatchString(m[1]) || len(seasonsIn(m[1])) > 0 || len(resolutions(m[1])) > 0 {
+			continue // "S04E01-E02", "S01-S02", "S01E01-1080p"
 		}
 		if group != "" && group != m[1] {
 			return ""
@@ -280,12 +354,4 @@ func releaseGroup(names []string) string {
 		group = m[1]
 	}
 	return group
-}
-
-var notWord = regexp.MustCompile(`[^\pL\pN]+`)
-
-// clean keeps letters and digits, so free text cannot add separators that
-// change how the rest of the title is read.
-func clean(s string) string {
-	return strings.TrimSpace(notWord.ReplaceAllString(s, " "))
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -56,6 +58,10 @@ type TitleResult struct {
 	// when unclear. Gaps reports episodes in that range that the files lack.
 	Numbering string
 	Gaps      bool
+	// Formats are the custom formats that Sonarr matches to Title. LostFormats
+	// match the tracker's title but not Title.
+	Formats     []string
+	LostFormats []string
 }
 
 // titleLinks reads a topic's link. *repo.SonarrLinks satisfies it.
@@ -167,11 +173,42 @@ func proposeTitle(ctx context.Context, log zerolog.Logger, inst *domain.SonarrIn
 			if title.Numbering.Gaps {
 				note += "\nSome episodes in this range are not in the torrent, so Sonarr may keep a warning after the import."
 			}
-			return answer(TitleResult{Title: name, Result: TitleSet, Note: note})
+			res := TitleResult{Title: name, Result: TitleSet, Formats: formatNames(parsed)}
+			res.LostFormats = lostFormats(ctx, log, client, title.TrackerText(), res.Formats)
+			if len(res.LostFormats) > 0 {
+				note += "\nSonarr matches these custom formats to the tracker's title, but not to this name: " + strings.Join(res.LostFormats, ", ") + "."
+			}
+			res.Note = note
+			return answer(res)
 		}
 		log.Debug().Str("title", name).Msg("sonarr reads this title as another release")
 	}
 	return answer(keepName(TitleMismatch, fmt.Sprintf("Sonarr does not match the new name to %q", series.Title)))
+}
+
+// lostFormats asks Sonarr which custom formats match the tracker's own text but
+// not the new name, whose formats are kept. A right series and episode do not
+// show that nothing was lost. The answer is only for the user, so a failed
+// request does not stop the name.
+func lostFormats(ctx context.Context, log zerolog.Logger, client *Client, trackerText string, kept []string) []string {
+	if trackerText == "" {
+		return nil
+	}
+	parsed, err := client.Parse(ctx, trackerText)
+	if err != nil {
+		log.Warn().Err(err).Msg("sonarr custom format check failed")
+		return nil
+	}
+	return slices.DeleteFunc(formatNames(parsed), func(name string) bool { return slices.Contains(kept, name) })
+}
+
+func formatNames(p *ParseResult) []string {
+	names := make([]string, 0, len(p.Formats))
+	for _, f := range p.Formats {
+		names = append(names, f.Name)
+	}
+	slices.Sort(names)
+	return names
 }
 
 // matches reports whether Sonarr read exactly the series and the episodes the

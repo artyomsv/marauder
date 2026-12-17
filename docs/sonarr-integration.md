@@ -92,16 +92,23 @@ Marauder then names each torrent when it adds it, for example:
 | | |
 |---|---|
 | Tracker title | `Шоу / Show / Сезон: 4 / Серии: 1-3 из 6 [2024, WEB-DL 1080p] MVO (Studio)` |
-| Name in the client | `Show S04E01-E03 WEB-DL 1080p Russian MVO Studio` |
+| Name in the client | `Show S04E01-E03 Russian WEB-DL 1080p MVO Studio` |
 
 - The series title comes from Sonarr. The season's release year is left out.
 - The episodes come from the torrent's **file names** (`S04E01`, `4x01`, or
   `E01` in a season folder), so the range grows by itself. A magnet link has no
   file list and gets the season only.
-- Source, resolution, codec, HDR, audio, languages, voice, studio, release
-  group and PROPER/REPACK are carried over. `WEB-DLRip` becomes `WEBRip`,
-  because Sonarr does not read the first one. A voice-over marker (`MVO`, `Dub`
-  and so on) without a language counts as Russian.
+- **The rest of the tracker title keeps its words**, in their order. Voice
+  studios, release groups and warnings such as `1080p-LQ` stay, also when
+  Marauder does not know them, so your custom formats in Sonarr can find them.
+- Only this is taken out or respelled: the series' names, people, countries,
+  genres, years and episode counts; spellings that Sonarr reads wrongly
+  (`WEB-DLRip` becomes `WEBRip`, `8-bit` becomes `8bit`).
+- Subtitle languages are left out (`Sub (Rus)` and `Rus Sub` become `Subs`),
+  because Sonarr would take them for audio. A voice-over marker (`MVO`, `Dub`
+  and so on) without a language counts as Russian. A studio alone does not.
+- What the tracker title does not say comes from the torrent's own name and the
+  file names.
 - With **Download only new files**, the name covers the new episodes.
 - Only the displayed name changes. File names, folders, the infohash and
   seeding stay as they are.
@@ -116,8 +123,16 @@ its own name, and the notification says why, when:
 - the client cannot name a torrent. qBittorrent and Deluge can. Transmission,
   µTorrent and the download folder cannot.
 
+Marauder also asks Sonarr which of your **custom formats** match the tracker's
+title and which match the new name. The preview shows them. When one got lost,
+the preview and the notification name it.
+
 Good to know:
 
+- When a download has **several video files**, Sonarr scores the imported files
+  by their own file names, not by the download's name (measured on 4.0.20). Audio
+  language and quality still come from the name, but a studio counts for an
+  imported file only if its file name has it. With one video file, the name counts.
 - Sonarr reads a name **once**. A torrent that is already blocked stays blocked.
   Import that one by hand, or see [Help with blocked
   imports](#help-with-blocked-imports).
