@@ -196,6 +196,9 @@ const ru: Record<string, string> = {
   "settings.sonarr.normalizeTitle": "Новые темы: давать торрентам имена, понятные Sonarr",
   "settings.sonarr.normalizeTitleHint":
     "Для тем, которые этот Sonarr создаст с этого момента. Меняется только имя торрента в клиенте, файлы сохраняют свои имена. Для существующей темы включите это в её карточке редактирования.",
+  "settings.sonarr.importHelp": "Помогать с заблокированным импортом",
+  "settings.sonarr.importHelpHint":
+    "Если этот Sonarr заблокировал загрузку связанной темы, Marauder сообщает ему, какой серией является каждый файл, и просит импортировать их. Только для файлов с ясными номерами серий и только если Sonarr не возражает.",
   "settings.sonarr.lastSeen": "Последний опрос",
   "settings.sonarr.test": "Проверить подключение",
   "settings.sonarr.testing": "Проверка…",
@@ -395,6 +398,10 @@ const ru: Record<string, string> = {
   "topics.sonarrSeries.failed": "Не удалось сохранить сериал Sonarr.",
   "topics.sonarrSeries.unreachable": "{instance} не отвечает, поэтому его сериалов здесь нет.",
   "topics.sonarrSeries.categoryHint": "Sonarr импортирует только из своей категории, поэтому укажите для темы такую же.",
+  "topics.sonarrRecheck.button": "Спросить Sonarr о последней загрузке",
+  "topics.sonarrRecheck.started": "Marauder спросит Sonarr в течение минуты. Ответ появится под темой.",
+  "topics.sonarrRecheck.nothing": "Нет завершённой загрузки, о которой можно спросить, или Sonarr её уже импортировал.",
+  "topics.sonarrRecheck.failed": "Не удалось спросить Sonarr. Попробуйте ещё раз.",
   "topics.sonarrPreview.heading": "Предпросмотр имени",
   "topics.sonarrPreview.loading": "Спрашиваем Sonarr об имени…",
   "topics.sonarrPreview.failed": "Предпросмотра нет: Sonarr не ответил или в нём нет этого сериала.",

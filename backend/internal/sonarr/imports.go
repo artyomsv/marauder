@@ -20,7 +20,8 @@ import (
 
 // Import results (artyomsv/marauder#285). A name Sonarr can read is not an
 // import, so after a download completes Marauder reads from Sonarr's queue and
-// history what happened to it. It only reads; Sonarr imports by itself.
+// history what happened to it. Sonarr imports by itself; import_help.go asks it
+// to when the user turned that on.
 
 const (
 	importTick    = time.Minute
@@ -42,6 +43,7 @@ type importStore interface {
 	ListOpenImports(ctx context.Context, limit int) ([]*domain.OpenImport, error)
 	SetImportResult(ctx context.Context, id uuid.UUID, from, to domain.ImportState, detail string) (bool, error)
 	MarkImportChecked(ctx context.Context, id uuid.UUID) error
+	SetImportHelp(ctx context.Context, id uuid.UUID, tries int, note string) error
 }
 
 // eventEmitter publishes an event. *events.Bus satisfies it.
@@ -116,14 +118,21 @@ func (w *ImportWatcher) checkInstance(ctx context.Context, inst domain.SonarrIns
 	results := w.askSonarr(ctx, log, inst, open)
 	// Stored and announced on the caller's context: a result is announced only
 	// by the call that stores it, so Sonarr's time limit must not end it.
-	for i, res := range results {
-		w.record(ctx, log, open[i], res)
+	for i, a := range results {
+		w.record(ctx, log, open[i], w.helpBlocked(ctx, log, inst, open[i], a))
 	}
+}
+
+// askedImport is a judgement with the queue entry it is about, nil when Sonarr's
+// queue does not have the download.
+type askedImport struct {
+	result importResult
+	entry  *QueueItem
 }
 
 // askSonarr judges the open imports in order. It returns fewer results when
 // Sonarr stops answering.
-func (w *ImportWatcher) askSonarr(ctx context.Context, log zerolog.Logger, inst domain.SonarrInstance, open []*domain.OpenImport) []importResult {
+func (w *ImportWatcher) askSonarr(ctx context.Context, log zerolog.Logger, inst domain.SonarrInstance, open []*domain.OpenImport) []askedImport {
 	ctx, cancel := context.WithTimeout(ctx, importTimeout)
 	defer cancel()
 	client := NewClient(inst.URL, inst.APIKey, importTimeout)
@@ -134,7 +143,7 @@ func (w *ImportWatcher) askSonarr(ctx context.Context, log zerolog.Logger, inst 
 		w.markChecked(open)
 		return nil
 	}
-	results := make([]importResult, 0, len(open))
+	results := make([]askedImport, 0, len(open))
 	for i, d := range open {
 		entry := findQueued(queue, d.Infohash)
 		var history []HistoryRecord
@@ -149,7 +158,7 @@ func (w *ImportWatcher) askSonarr(ctx context.Context, log zerolog.Logger, inst 
 				return results
 			}
 		}
-		results = append(results, judgeImport(d, entry, history, time.Now()))
+		results = append(results, askedImport{judgeImport(d, entry, history, time.Now()), entry})
 	}
 	return results
 }
@@ -227,7 +236,7 @@ func (q *QueueItem) stuck(d *domain.OpenImport, now time.Time) bool {
 		return true
 	case "importpending":
 		// Sonarr tries again by itself, and some problems pass.
-		return !strings.EqualFold(q.TrackedDownloadStatus, "ok") && now.Sub(d.CompletedAt) > importSettle
+		return !strings.EqualFold(q.TrackedDownloadStatus, "ok") && now.Sub(d.Since) > importSettle
 	}
 	return false
 }
@@ -271,7 +280,7 @@ func judgeImport(d *domain.OpenImport, entry *QueueItem, history []HistoryRecord
 		return res
 	case reason != "":
 		return importResult{state: domain.ImportBlocked, detail: reason, warning: true}
-	case now.Sub(d.CompletedAt) > importUnseen:
+	case now.Sub(d.Since) > importUnseen:
 		return importResult{state: domain.ImportBlocked, warning: true,
 			detail: "Sonarr does not see this download. Check that the topic's category is the one Sonarr watches"}
 	}

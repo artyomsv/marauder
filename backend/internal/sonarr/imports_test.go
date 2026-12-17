@@ -21,7 +21,7 @@ func openImport(completedAgo time.Duration) *domain.OpenImport {
 	done := time.Now().Add(-completedAgo)
 	return &domain.OpenImport{
 		DeliveryID: uuid.New(), TopicID: uuid.New(), UserID: uuid.New(), Infohash: "abc", DisplayName: "TEST topic",
-		DeliveredAt: done.Add(-time.Hour), CompletedAt: done, State: domain.ImportPending,
+		DeliveredAt: done.Add(-time.Hour), Since: done, State: domain.ImportPending,
 		SeriesTVDB: 700, SeriesTitle: "TEST Show",
 	}
 }
@@ -121,6 +121,15 @@ func (f *fakeImportStore) SetImportResult(_ context.Context, id uuid.UUID, from,
 
 func (f *fakeImportStore) MarkImportChecked(_ context.Context, id uuid.UUID) error {
 	f.checked = append(f.checked, id)
+	return nil
+}
+
+func (f *fakeImportStore) SetImportHelp(_ context.Context, id uuid.UUID, tries int, note string) error {
+	for _, d := range f.open {
+		if d.DeliveryID == id {
+			d.HelpTries, d.HelpNote = tries, note
+		}
+	}
 	return nil
 }
 

@@ -198,6 +198,9 @@ const en: Record<string, string> = {
   "settings.sonarr.normalizeTitle": "New topics: give torrents names Sonarr can read",
   "settings.sonarr.normalizeTitleHint":
     "Applies to topics this Sonarr creates from now on. Only the torrent's name in the client changes; files keep their names. For an existing topic, turn it on in its edit card.",
+  "settings.sonarr.importHelp": "Help with blocked imports",
+  "settings.sonarr.importHelpHint":
+    "When this Sonarr blocks a download of a linked topic, Marauder tells it which episode each file is and asks it to import them. Only for files with clear episodes, and only when Sonarr has no objection.",
   "settings.sonarr.lastSeen": "Last poll",
   "settings.sonarr.test": "Test connection",
   "settings.sonarr.testing": "Testing…",
@@ -398,6 +401,10 @@ const en: Record<string, string> = {
   "topics.sonarrSeries.failed": "Could not save the Sonarr series.",
   "topics.sonarrSeries.unreachable": "{instance} did not answer, so its series are missing here.",
   "topics.sonarrSeries.categoryHint": "Sonarr imports only from the category it watches, so set the same category for this topic.",
+  "topics.sonarrRecheck.button": "Ask Sonarr about the last download",
+  "topics.sonarrRecheck.started": "Marauder asks Sonarr in the next minute. The answer is shown under the topic.",
+  "topics.sonarrRecheck.nothing": "There is no finished download to ask about, or Sonarr has it already.",
+  "topics.sonarrRecheck.failed": "Could not ask Sonarr. Try again.",
   "topics.sonarrPreview.heading": "Name preview",
   "topics.sonarrPreview.loading": "Asking Sonarr about the name…",
   "topics.sonarrPreview.failed": "No preview: Sonarr did not answer, or it does not have this series.",

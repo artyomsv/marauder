@@ -6,6 +6,7 @@ import { api, type SonarrLink, type Topic } from "@/lib/api";
 import { QK } from "@/lib/queryKeys";
 import { Button } from "@/components/ui/button";
 import { SonarrLoadFailed } from "./SonarrLoadFailed";
+import { SonarrRecheck } from "./SonarrRecheck";
 import { SonarrSeriesPicker, seriesLabel, type SonarrChoice } from "./SonarrSeriesPicker";
 import { SonarrTitlePreview } from "./SonarrTitlePreview";
 import { SonarrTitleToggle } from "./SonarrTitleToggle";
@@ -143,6 +144,7 @@ export function SonarrLinkSection({ topic, clientId }: SonarrLinkSectionProps) {
           }
         />
       )}
+      {link && !choosing && <SonarrRecheck topicId={topic.ID} />}
       {(link || choosing) && (
         <p className="text-xs text-muted-foreground">{t("topics.sonarrSeries.categoryHint")}</p>
       )}

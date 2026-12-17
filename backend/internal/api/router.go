@@ -200,6 +200,7 @@ func NewRouter(d Deps) http.Handler {
 			r.Put("/topics/{id}/sonarr", topicsH.UpdateSonarr)
 			r.Delete("/topics/{id}/sonarr", topicsH.DeleteSonarr)
 			r.Get("/topics/{id}/sonarr/preview", topicsH.PreviewSonarr)
+			r.Post("/topics/{id}/sonarr/recheck", topicsH.RecheckSonarr)
 			r.Get("/sonarr/series", topicsH.SonarrSeries)
 			r.Post("/topics/{id}/pause", topicsH.Pause)
 			r.Post("/topics/{id}/resume", topicsH.Resume)

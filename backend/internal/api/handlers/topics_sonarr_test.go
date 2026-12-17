@@ -70,6 +70,23 @@ func (f fakeFiles) LatestFiles(context.Context, uuid.UUID, string) ([]domain.Tor
 	return f.files, f.err
 }
 
+func (f fakeFiles) ReopenImport(context.Context, uuid.UUID, uuid.UUID) error { return f.err }
+
+func TestTopicsRecheckSonarr(t *testing.T) {
+	for want, err := range map[int]error{
+		http.StatusNoContent:           nil,
+		http.StatusNotFound:            repo.ErrNotFound,
+		http.StatusInternalServerError: errInternalHost,
+	} {
+		w := httptest.NewRecorder()
+		h := &Topics{Files: fakeFiles{err: err}, BaseURL: "http://test"}
+		h.RecheckSonarr(w, withURLParam(authedReq(t, uuid.New(), nil), "id", uuid.NewString()))
+		if w.Code != want || strings.Contains(w.Body.String(), "internal-host") {
+			t.Errorf("status %d, want %d; body %s", w.Code, want, w.Body.String())
+		}
+	}
+}
+
 // errInternalHost stands for an error text that must not reach the caller.
 var errInternalHost = errors.New("dial http://internal-host:8989")
 

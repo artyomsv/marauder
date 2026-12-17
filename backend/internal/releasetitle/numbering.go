@@ -122,6 +122,42 @@ func folderSeason(file string) (int, bool) {
 	return 0, false
 }
 
+// FileEpisodes reads which episodes one video file holds. ok is false when its
+// name has no episode token, or one whose season is not clear. The title is
+// used only for the season of a file named "E01".
+func FileEpisodes(file, title string) (season int, episodes []int, ok bool) {
+	season, episodes, err := fileEpisodes(file, seasonsIn(title))
+	return season, episodes, err == nil && len(episodes) > 0
+}
+
+// fileEpisodes returns no episodes for a name without a token, and
+// ErrNoNumbering for a token without a season.
+func fileEpisodes(file string, titleSeasons []int) (season int, episodes []int, err error) {
+	name := strings.TrimSuffix(path.Base(file), path.Ext(file))
+	if m := seasonEpisodeRe.FindStringSubmatch(name); m != nil {
+		episodes = append(episodes, number(m[2]))
+		for _, more := range moreEpisodesRe.FindAllStringSubmatch(m[3], -1) {
+			episodes = append(episodes, number(more[1]))
+		}
+		return number(m[1]), episodes, nil
+	}
+	if m := crossRe.FindStringSubmatch(name); m != nil {
+		return number(m[1]), []int{number(m[2])}, nil
+	}
+	m := episodeRe.FindStringSubmatch(name)
+	if m == nil {
+		return 0, nil, nil // an extra, or a name Sonarr cannot read either
+	}
+	season, ok := folderSeason(file)
+	if !ok && len(titleSeasons) == 1 {
+		season, ok = titleSeasons[0], true
+	}
+	if !ok {
+		return 0, nil, ErrNoNumbering
+	}
+	return season, []int{number(m[1])}, nil
+}
+
 // readNumbering takes the numbering from the video files' names. The title is
 // used only for what they leave open: the season of files named "E01", and
 // the season when there is no file list at all. Known files without a token
@@ -130,31 +166,13 @@ func readNumbering(videos []string, filesKnown bool, title string) (Numbering, e
 	titleSeasons := seasonsIn(title)
 	episodes := map[int][]int{} // season → episodes
 	for _, file := range videos {
-		name := strings.TrimSuffix(path.Base(file), path.Ext(file))
-		if m := seasonEpisodeRe.FindStringSubmatch(name); m != nil {
-			season := number(m[1])
-			episodes[season] = append(episodes[season], number(m[2]))
-			for _, more := range moreEpisodesRe.FindAllStringSubmatch(m[3], -1) {
-				episodes[season] = append(episodes[season], number(more[1]))
-			}
-			continue
+		season, found, err := fileEpisodes(file, titleSeasons)
+		if err != nil {
+			return Numbering{}, err
 		}
-		if m := crossRe.FindStringSubmatch(name); m != nil {
-			episodes[number(m[1])] = append(episodes[number(m[1])], number(m[2]))
-			continue
+		if len(found) > 0 {
+			episodes[season] = append(episodes[season], found...)
 		}
-		m := episodeRe.FindStringSubmatch(name)
-		if m == nil {
-			continue // an extra, or a name Sonarr cannot read either
-		}
-		season, ok := folderSeason(file)
-		if !ok && len(titleSeasons) == 1 {
-			season, ok = titleSeasons[0], true
-		}
-		if !ok {
-			return Numbering{}, ErrNoNumbering
-		}
-		episodes[season] = append(episodes[season], number(m[1]))
 	}
 	if len(episodes) > 1 {
 		delete(episodes, 0) // specials that come with a regular season

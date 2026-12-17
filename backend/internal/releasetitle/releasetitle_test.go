@@ -2,6 +2,7 @@ package releasetitle
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -197,5 +198,28 @@ func TestTitle_LongStudiosAreCut(t *testing.T) {
 	}
 	if len(got.String()) > maxLength || !strings.HasSuffix(got.String(), "-GRP") {
 		t.Errorf("%d bytes: %q", len(got.String()), got)
+	}
+}
+
+func TestFileEpisodes(t *testing.T) {
+	for file, want := range map[string]struct {
+		season   int
+		episodes []int
+	}{
+		"TEST.S02E03.mkv":    {2, []int{3}},
+		"TEST.S02E03E04.mkv": {2, []int{3, 4}},
+		"TEST 2x05.mkv":      {2, []int{5}},
+		"Season 3/E06.mkv":   {3, []int{6}},
+		"E07.mkv":            {4, []int{7}}, // the season of the title
+		"04. Серия.mkv":      {0, nil},
+		"sample.mkv":         {0, nil},
+	} {
+		season, episodes, ok := FileEpisodes(file, "TEST Сезон: 4")
+		if season != want.season || !slices.Equal(episodes, want.episodes) || ok != (want.episodes != nil) {
+			t.Errorf("%s: S%d %v %v, want %+v", file, season, episodes, ok, want)
+		}
+	}
+	if _, _, ok := FileEpisodes("E07.mkv", "TEST"); ok {
+		t.Error("an episode without a season must not be clear")
 	}
 }

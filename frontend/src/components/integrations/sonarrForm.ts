@@ -15,6 +15,7 @@ export interface SonarrForm {
   default_replace_delete_data: boolean | null;
   update_existing: boolean;
   default_normalize_title: boolean;
+  import_help: boolean;
 }
 
 export const EMPTY_FORM: SonarrForm = {
@@ -31,6 +32,7 @@ export const EMPTY_FORM: SonarrForm = {
   default_replace_delete_data: null,
   update_existing: false,
   default_normalize_title: false,
+  import_help: false,
 };
 
 /** Seed the form from a server instance. The API key never round-trips. */
@@ -49,6 +51,7 @@ export function fromInstance(c: SonarrInstance): SonarrForm {
     default_replace_delete_data: c.default_replace_delete_data,
     update_existing: c.update_existing,
     default_normalize_title: c.default_normalize_title,
+    import_help: c.import_help,
   };
 }
 
@@ -68,6 +71,7 @@ export function toBody(f: SonarrForm): SonarrInstanceBody {
     default_replace_delete_data: f.default_replace_delete_data,
     update_existing: f.update_existing,
     default_normalize_title: f.default_normalize_title,
+    import_help: f.import_help,
   };
 }
 
@@ -91,6 +95,7 @@ export function instanceToBody(c: SonarrInstance): SonarrInstanceBody {
     default_replace_delete_data: c.default_replace_delete_data,
     update_existing: c.update_existing,
     default_normalize_title: c.default_normalize_title,
+    import_help: c.import_help,
   };
 }
 

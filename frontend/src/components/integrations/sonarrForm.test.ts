@@ -18,6 +18,7 @@ const instance: SonarrInstance = {
   default_replace_delete_data: null,
   update_existing: true,
   default_normalize_title: true,
+  import_help: true,
   last_seen_at: "2026-06-27T00:00:00Z",
   created_at: "2026-06-27T00:00:00Z",
   updated_at: "2026-06-27T00:00:00Z",
@@ -46,6 +47,7 @@ describe("sonarrForm helpers", () => {
     expect(body.enabled).toBe(true);
     // The card's enable toggle must not switch the title setting off.
     expect(body.default_normalize_title).toBe(true);
+    expect(body.import_help).toBe(true);
   });
 
   it("errText prefers the problem detail, falling back to String()", () => {

@@ -19,6 +19,8 @@ type sourceURLSiteTracker struct{ sourceURLTracker }
 func (t sourceURLSiteTracker) Domains() []string { return []string{t.host} }
 
 func TestPublicSourceURL(t *testing.T) {
+	Reset()
+	defer Reset()
 	RegisterTracker(sourceURLSiteTracker{sourceURLTracker{name: "test-source-site", host: "site.source.test"}})
 	RegisterTracker(sourceURLTracker{name: "test-source-indexer", host: "indexer.source.test"})
 	for raw, want := range map[string]string{

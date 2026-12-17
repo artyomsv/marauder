@@ -283,6 +283,15 @@ var (
 		[]string{"result"}, // imported|blocked|error
 	)
 
+	// SonarrImportHelpTotal counts attempts to help with a blocked import.
+	SonarrImportHelpTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "marauder_sonarr_import_help_total",
+			Help: "Attempts to get a blocked Sonarr import done.",
+		},
+		[]string{"result"}, // asked|refused|error
+	)
+
 	// SonarrLinksTotal counts automatic topic-to-series link decisions by outcome.
 	SonarrLinksTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{

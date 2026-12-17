@@ -41,6 +41,7 @@ const inst = {
   default_replace_delete_data: null,
   update_existing: false,
   default_normalize_title: false,
+  import_help: false,
   last_seen_at: null,
   created_at: "2026-06-27T00:00:00Z",
   updated_at: "2026-06-27T00:00:00Z",
