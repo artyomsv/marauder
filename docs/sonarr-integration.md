@@ -129,6 +129,10 @@ the preview and the notification name it.
 
 Good to know:
 
+- When a download has **several video files**, Sonarr scores the imported files
+  by their own file names, not by the download's name (measured on 4.0.20). Audio
+  language and quality still come from the name, but a studio counts for an
+  imported file only if its file name has it. With one video file, the name counts.
 - Sonarr reads a name **once**. A torrent that is already blocked stays blocked.
   Import that one by hand, or see [Help with blocked
   imports](#help-with-blocked-imports).
