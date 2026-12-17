@@ -86,8 +86,11 @@ func NewTitler(log zerolog.Logger, master *crypto.MasterKey, links titleLinks, i
 	}
 }
 
+// keptName starts the note about a torrent that keeps its own name.
+const keptName = "Kept the tracker's torrent name: "
+
 func keepName(result, reason string) TitleResult {
-	return TitleResult{Result: result, Note: "Kept the tracker's torrent name: " + reason + "."}
+	return TitleResult{Result: result, Note: keptName + reason + "."}
 }
 
 // ReleaseTitle returns the name to give a delivery. Every problem keeps the

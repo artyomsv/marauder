@@ -118,8 +118,9 @@ its own name, and the notification says why, when:
 
 Good to know:
 
-- Sonarr reads a name **once**. A torrent that is already blocked stays blocked;
-  import that one by hand.
+- Sonarr reads a name **once**. A torrent that is already blocked stays blocked.
+  Import that one by hand, or see [Help with blocked
+  imports](#help-with-blocked-imports).
 - When the torrent skips an episode (E01 and E03), the name still says
   `E01-E03`, because Sonarr cannot read a gap. Sonarr imports the files that
   exist and may keep a warning. The notification tells you.
@@ -149,7 +150,7 @@ Sonarr about each finished download and shows the answer under the topic:
 - "Sonarr does not see this download" after an hour usually means that the topic
   has another category than the one Sonarr watches.
 - Marauder asks every minute in the first hour after the download, then every ten
-  minutes, for seven days. It only reads. When Sonarr does not answer, nothing is
+  minutes, for seven days. Without the help below it only reads. When Sonarr does not answer, nothing is
   reported and Marauder asks again.
 - Only downloads that finish after the update are watched, and only with
   `MARAUDER_PROGRESS_WATCHER_ENABLED` on (the default) and a client that reports
@@ -157,6 +158,36 @@ Sonarr about each finished download and shows the answer under the topic:
 - Links in Sonarr's messages are removed, because they can hold a passkey.
 
 The metric `marauder_sonarr_imports_total{result}` counts the results.
+
+### Help with blocked imports
+
+Sonarr reads the name of a download once. A torrent that it could not match then
+stays blocked, whatever its name is later. Turn on **Help with blocked imports**
+in the Sonarr instance, and Marauder does what you would do in Sonarr's manual
+import: it says which episode each file is and asks Sonarr to import them. It is
+off by default and works for every linked topic of that instance.
+
+It stays careful:
+
+- The episodes must be clear from the file names, with the same rules as for a
+  readable name. Files like `04. Серия.mkv` stay blocked. Nothing is guessed, and
+  two files for one episode stop the help.
+- Marauder first asks Sonarr about the assigned files. A file that Sonarr still
+  rejects, for example because it is not an upgrade or was imported already, is
+  not imported.
+- A file whose episode is in the library with the same size is left out.
+- The quality and language come from the release title, as Sonarr reads them. A
+  release that names no quality stays blocked.
+- Sonarr's copy and hardlink settings apply, the torrent keeps seeding, and
+  Marauder deletes nothing.
+- At most three attempts. If the import still fails, the notification says what
+  Sonarr reported and why the help did not work.
+
+**A download that was blocked earlier:** open the topic's edit card and press
+**Ask Sonarr about the last download**. This starts a new watch, with the help
+when it is on.
+
+The metric `marauder_sonarr_import_help_total{result}` counts the attempts.
 
 The poll is deliberately conservative:
 

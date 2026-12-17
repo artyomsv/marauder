@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Help with blocked Sonarr imports.** Turn it on per Sonarr instance under
+  **Integrations** (off by default). When Sonarr blocks a download of a linked
+  topic, Marauder tells it which episode each file is and asks it to import them.
+  Only files with clear episodes, and only when Sonarr has no objection. The
+  topic's edit card can also ask Sonarr about a download that was blocked
+  earlier. See [docs/sonarr-integration.md](docs/sonarr-integration.md).
+
 ## [1.34.0] - 2026-12-17
 
 ### Added

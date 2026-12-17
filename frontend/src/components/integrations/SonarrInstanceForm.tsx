@@ -8,6 +8,7 @@ import { QK } from "@/lib/queryKeys";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Field, CheckRow } from "@/components/integrations/SonarrFields";
+import { SonarrImportHelpField } from "@/components/integrations/SonarrImportHelpField";
 import { SonarrNormalizeTitleField } from "@/components/integrations/SonarrNormalizeTitleField";
 import { SonarrReplaceDefaultsFields } from "@/components/integrations/SonarrReplaceDefaultsFields";
 import { CategoryField } from "@/components/topics/CategoryField";
@@ -212,6 +213,11 @@ export function SonarrInstanceForm({ initial, clients, trackers, onDone, onCance
         checked={form.default_normalize_title}
         clientId={form.default_client_id}
         onChange={(v) => update("default_normalize_title", v)}
+      />
+
+      <SonarrImportHelpField
+        checked={form.import_help}
+        onChange={(v) => update("import_help", v)}
       />
 
       {message && (

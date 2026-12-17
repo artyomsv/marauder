@@ -150,9 +150,12 @@ func TestSonarrLinksLifecycle(t *testing.T) {
 	if err != nil || inst.DefaultNormalizeTitle {
 		t.Fatalf("new instance = %+v, %v; want the title default off", inst, err)
 	}
-	inst.DefaultNormalizeTitle = true
-	if got, err := instances.Update(ctx, testMasterKey(t), instanceID, *inst); err != nil || !got.DefaultNormalizeTitle {
-		t.Errorf("updated instance = %+v, %v; want the title default on", got, err)
+	if inst.ImportHelp {
+		t.Error("a new instance helps with imports without being asked")
+	}
+	inst.DefaultNormalizeTitle, inst.ImportHelp = true, true
+	if got, err := instances.Update(ctx, testMasterKey(t), instanceID, *inst); err != nil || !got.DefaultNormalizeTitle || !got.ImportHelp {
+		t.Errorf("updated instance = %+v, %v; want the title default and the import help on", got, err)
 	}
 	if l, err := links.Get(ctx, topic.ID); err != nil || l.NormalizeTitle {
 		t.Errorf("the instance default changed an existing topic: %+v, %v", l, err)

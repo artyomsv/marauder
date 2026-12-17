@@ -48,16 +48,20 @@ func (n Numbering) String() string {
 const (
 	wordStart = `(?i)(?:^|[^\pL\pN])`
 	wordEnd   = `(?:$|[^\pL\pN])`
+	// What can follow the first episode of a file: E02, -E03, -S04E03, -03.
+	lastEpisode = `((?:[ ._+&,-]*(?:S\d{1,3}[ ._-]*)?E\d{1,3})*(?:-\d{2})?)(?:v\d)?`
 )
 
 var (
-	// S04E01, S04.E01, S04E01E02, S04E01-E02, S04E01v2.
-	seasonEpisodeRe = regexp.MustCompile(wordStart + `S(\d{1,3})[ ._-]*E(\d{1,3})((?:[ ._-]*E\d{1,3})*)(?:v\d)?` + wordEnd)
-	moreEpisodesRe  = regexp.MustCompile(`(?i)E(\d{1,3})`)
-	// 4x01. Two digits for the episode: "2x2" is a TV channel.
-	crossRe = regexp.MustCompile(wordStart + `(\d{1,2})x(\d{2})` + wordEnd)
+	// S04E01, S04.E01, S04E01E02, S04E01-E02, S04E01-02, S04E01v2.
+	seasonEpisodeRe = regexp.MustCompile(wordStart + `S(\d{1,3})[ ._-]*E(\d{1,3})` + lastEpisode + wordEnd)
+	moreEpisodesRe  = regexp.MustCompile(`(?i)[E-](\d{1,3})`)
+	moreSeasonsRe   = regexp.MustCompile(`(?i)S(\d{1,3})`)
+	// 4x01, 4x01-02, 4x01-4x02. Two digits for the episode: "2x2" is a TV
+	// channel.
+	crossRe = regexp.MustCompile(wordStart + `(\d{1,2})x(\d{2})(?:-(?:(\d{1,2})x)?(\d{2}))?` + wordEnd)
 	// E01 alone, which needs a season from the folder or the title.
-	episodeRe = regexp.MustCompile(wordStart + `E(\d{1,3})(?:v\d)?` + wordEnd)
+	episodeRe = regexp.MustCompile(wordStart + `E(\d{1,3})` + lastEpisode + wordEnd)
 	// A season without an episode: 4 сезон, 4-й сезон, 1-3 сезоны; S04,
 	// S01-S03; Season 4, Сезон: 4, Сезон 1-3. The [s04e01-12] form gives its
 	// season. Each match is blanked out before the next pattern runs, or "4
@@ -122,6 +126,70 @@ func folderSeason(file string) (int, bool) {
 	return 0, false
 }
 
+// FileEpisodes reads which episodes one video file holds. ok is false when its
+// name has no episode token, or one whose season is not clear. The title is
+// used only for the season of a file named "E01".
+func FileEpisodes(file, title string) (season int, episodes []int, ok bool) {
+	season, episodes, err := fileEpisodes(file, seasonsIn(title))
+	return season, episodes, err == nil && len(episodes) > 0
+}
+
+// episodeRange returns all episodes from the first to the last one named.
+// Sonarr reads "E01-E03" and "E01E03" alike as three episodes. Numbers that do
+// not go up, or another season, are not a range.
+func episodeRange(season, first int, rest string) ([]int, error) {
+	for _, s := range moreSeasonsRe.FindAllStringSubmatch(rest, -1) {
+		if number(s[1]) != season {
+			return nil, ErrNoNumbering
+		}
+	}
+	out := []int{first}
+	for _, m := range moreEpisodesRe.FindAllStringSubmatch(rest, -1) {
+		next, last := number(m[1]), out[len(out)-1]
+		if next <= last {
+			return nil, ErrNoNumbering
+		}
+		for e := last + 1; e <= next; e++ {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// fileEpisodes returns no episodes for a name without a token, and
+// ErrNoNumbering for a token without a season or with an unclear range.
+func fileEpisodes(file string, titleSeasons []int) (season int, episodes []int, err error) {
+	name := strings.TrimSuffix(path.Base(file), path.Ext(file))
+	if m := seasonEpisodeRe.FindStringSubmatch(name); m != nil {
+		episodes, err = episodeRange(number(m[1]), number(m[2]), m[3])
+		return number(m[1]), episodes, err
+	}
+	if m := crossRe.FindStringSubmatch(name); m != nil {
+		rest := ""
+		if m[4] != "" {
+			rest = "E" + m[4]
+		}
+		if m[3] != "" {
+			rest = "S" + m[3] + rest
+		}
+		episodes, err = episodeRange(number(m[1]), number(m[2]), rest)
+		return number(m[1]), episodes, err
+	}
+	m := episodeRe.FindStringSubmatch(name)
+	if m == nil {
+		return 0, nil, nil // an extra, or a name Sonarr cannot read either
+	}
+	season, ok := folderSeason(file)
+	if !ok && len(titleSeasons) == 1 {
+		season, ok = titleSeasons[0], true
+	}
+	if !ok {
+		return 0, nil, ErrNoNumbering
+	}
+	episodes, err = episodeRange(season, number(m[1]), m[2])
+	return season, episodes, err
+}
+
 // readNumbering takes the numbering from the video files' names. The title is
 // used only for what they leave open: the season of files named "E01", and
 // the season when there is no file list at all. Known files without a token
@@ -130,31 +198,13 @@ func readNumbering(videos []string, filesKnown bool, title string) (Numbering, e
 	titleSeasons := seasonsIn(title)
 	episodes := map[int][]int{} // season → episodes
 	for _, file := range videos {
-		name := strings.TrimSuffix(path.Base(file), path.Ext(file))
-		if m := seasonEpisodeRe.FindStringSubmatch(name); m != nil {
-			season := number(m[1])
-			episodes[season] = append(episodes[season], number(m[2]))
-			for _, more := range moreEpisodesRe.FindAllStringSubmatch(m[3], -1) {
-				episodes[season] = append(episodes[season], number(more[1]))
-			}
-			continue
+		season, found, err := fileEpisodes(file, titleSeasons)
+		if err != nil {
+			return Numbering{}, err
 		}
-		if m := crossRe.FindStringSubmatch(name); m != nil {
-			episodes[number(m[1])] = append(episodes[number(m[1])], number(m[2]))
-			continue
+		if len(found) > 0 {
+			episodes[season] = append(episodes[season], found...)
 		}
-		m := episodeRe.FindStringSubmatch(name)
-		if m == nil {
-			continue // an extra, or a name Sonarr cannot read either
-		}
-		season, ok := folderSeason(file)
-		if !ok && len(titleSeasons) == 1 {
-			season, ok = titleSeasons[0], true
-		}
-		if !ok {
-			return Numbering{}, ErrNoNumbering
-		}
-		episodes[season] = append(episodes[season], number(m[1]))
 	}
 	if len(episodes) > 1 {
 		delete(episodes, 0) // specials that come with a regular season

@@ -27,8 +27,9 @@ type sonarrLibrary interface {
 }
 
 // deliveredFiles reads the file list of a topic's newest delivery, nil when
-// unknown. *repo.Deliveries satisfies it.
+// unknown, and opens a new watch of its import. *repo.Deliveries satisfies it.
 type deliveredFiles interface {
+	ReopenImport(ctx context.Context, topicID, userID uuid.UUID) error
 	LatestFiles(ctx context.Context, topicID uuid.UUID, excludeInfohash string) ([]domain.TorrentFile, error)
 }
 
@@ -257,4 +258,24 @@ func (h *Topics) PreviewSonarr(w http.ResponseWriter, r *http.Request) {
 		Title: res.Title, Result: res.Result, Numbering: res.Numbering, Gaps: res.Gaps,
 		FilesKnown: files != nil,
 	})
+}
+
+// RecheckSonarr handles POST /topics/{id}/sonarr/recheck: ask Sonarr again
+// about the topic's newest finished download.
+func (h *Topics) RecheckSonarr(w http.ResponseWriter, r *http.Request) {
+	uid, id, perr := topicRequest(r)
+	if perr != nil {
+		problem.Write(w, r, h.BaseURL, perr)
+		return
+	}
+	err := h.Files.ReopenImport(r.Context(), id, uid)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, repo.ErrNotFound):
+		problem.Write(w, r, h.BaseURL, problem.ErrNotFound("there is no finished download to ask Sonarr about"))
+	default:
+		h.Log.Error().Err(err).Str("topic_id", id.String()).Msg("reopen sonarr import failed")
+		problem.Write(w, r, h.BaseURL, problem.ErrInternal("could not ask Sonarr again"))
+	}
 }

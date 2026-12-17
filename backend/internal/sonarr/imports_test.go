@@ -21,7 +21,7 @@ func openImport(completedAgo time.Duration) *domain.OpenImport {
 	done := time.Now().Add(-completedAgo)
 	return &domain.OpenImport{
 		DeliveryID: uuid.New(), TopicID: uuid.New(), UserID: uuid.New(), Infohash: "abc", DisplayName: "TEST topic",
-		DeliveredAt: done.Add(-time.Hour), CompletedAt: done, State: domain.ImportPending,
+		DeliveredAt: done.Add(-time.Hour), Since: done, State: domain.ImportPending,
 		SeriesTVDB: 700, SeriesTitle: "TEST Show",
 	}
 }
@@ -94,10 +94,12 @@ func TestCleanReason_HidesLinksAndIsShort(t *testing.T) {
 
 // fakeImportStore keeps one state per delivery, like the repository.
 type fakeImportStore struct {
-	open    []*domain.OpenImport
-	checked []uuid.UUID
-	lost    bool
-	err     error
+	// reopened: the user began a new watch during the attempt.
+	reopened bool
+	open     []*domain.OpenImport
+	checked  []uuid.UUID
+	lost     bool
+	err      error
 }
 
 func (f *fakeImportStore) ListOpenImports(context.Context, int) ([]*domain.OpenImport, error) {
@@ -122,6 +124,16 @@ func (f *fakeImportStore) SetImportResult(_ context.Context, id uuid.UUID, from,
 func (f *fakeImportStore) MarkImportChecked(_ context.Context, id uuid.UUID) error {
 	f.checked = append(f.checked, id)
 	return nil
+}
+
+func (f *fakeImportStore) SetImportHelp(_ context.Context, id uuid.UUID, since time.Time, tries int, note string) (bool, error) {
+	for _, d := range f.open {
+		if d.DeliveryID == id && d.Since.Equal(since) && !f.reopened {
+			d.HelpTries, d.HelpNote = tries, note
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 type recordedEvents struct {

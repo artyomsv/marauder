@@ -2,6 +2,7 @@ package releasetitle
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -197,5 +198,44 @@ func TestTitle_LongStudiosAreCut(t *testing.T) {
 	}
 	if len(got.String()) > maxLength || !strings.HasSuffix(got.String(), "-GRP") {
 		t.Errorf("%d bytes: %q", len(got.String()), got)
+	}
+}
+
+func TestFileEpisodes(t *testing.T) {
+	for file, want := range map[string]struct {
+		season   int
+		episodes []int
+	}{
+		"TEST.S02E03.mkv":    {2, []int{3}},
+		"TEST.S02E03E04.mkv": {2, []int{3, 4}},
+		"TEST 2x05.mkv":      {2, []int{5}},
+		"Season 3/E06.mkv":   {3, []int{6}},
+		"E07.mkv":            {4, []int{7}}, // the season of the title
+		"04. Серия.mkv":      {0, nil},
+		"sample.mkv":         {0, nil},
+		// A range holds the episodes between, too.
+		"TEST.S01E01-E03.mkv":       {1, []int{1, 2, 3}},
+		"TEST.S01E01-03.1080p.mkv":  {1, []int{1, 2, 3}},
+		"TEST.S01E01-S01E03.mkv":    {1, []int{1, 2, 3}},
+		"TEST.S01E01+E02.mkv":       {1, []int{1, 2}},
+		"TEST 1x01-1x03.mkv":        {1, []int{1, 2, 3}},
+		"TEST 1x01-03.mkv":          {1, []int{1, 2, 3}},
+		"Season 1/E01-E03.mkv":      {1, []int{1, 2, 3}},
+		"TEST.S01E01-1080p.mkv":     {1, []int{1}},
+		"TEST.S01E01-10bit.mkv":     {1, []int{1}},
+		"TEST.S01E01-TEST.x264.mkv": {1, []int{1}},
+	} {
+		season, episodes, ok := FileEpisodes(file, "TEST Сезон: 4")
+		if season != want.season || !slices.Equal(episodes, want.episodes) || ok != (want.episodes != nil) {
+			t.Errorf("%s: S%d %v %v, want %+v", file, season, episodes, ok, want)
+		}
+	}
+	if _, _, ok := FileEpisodes("E07.mkv", "TEST"); ok {
+		t.Error("an episode without a season must not be clear")
+	}
+	for _, file := range []string{"TEST.S01E09-S02E01.mkv", "TEST.S01E05-02.mkv", "TEST 1x09-2x10.mkv"} {
+		if season, episodes, ok := FileEpisodes(file, "TEST"); ok {
+			t.Errorf("%s: read as S%d %v, want unclear", file, season, episodes)
+		}
 	}
 }

@@ -230,9 +230,14 @@ type OpenImport struct {
 	DisplayName string
 	URL         string
 	DeliveredAt time.Time
-	CompletedAt time.Time
-	State       ImportState
-	Detail      string
+	// Since is when the watch began: the completion of the download, or the
+	// moment the user asked to look again.
+	Since  time.Time
+	State  ImportState
+	Detail string
+	// HelpTries and HelpNote describe what Marauder did about a blocked import.
+	HelpTries   int
+	HelpNote    string
 	InstanceID  uuid.UUID
 	SeriesTVDB  int
 	SeriesTitle string
@@ -396,10 +401,13 @@ type SonarrInstance struct {
 	// DefaultNormalizeTitle is SonarrLink.NormalizeTitle for the topics this
 	// instance creates; existing topics keep theirs.
 	DefaultNormalizeTitle bool
-	OwnerUserID           *uuid.UUID
-	LastSeenAt            *time.Time // history-poll cursor
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
+	// ImportHelp lets Marauder assign the episodes of a blocked download of a
+	// linked topic and ask this instance to import it.
+	ImportHelp  bool
+	OwnerUserID *uuid.UUID
+	LastSeenAt  *time.Time // history-poll cursor
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // SonarrSeries is a series as one Sonarr instance knows it. ID is local to the

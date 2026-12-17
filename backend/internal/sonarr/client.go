@@ -4,6 +4,7 @@
 package sonarr
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,7 +18,8 @@ import (
 	"time"
 )
 
-// Client is a typed, read-only Sonarr v3 API client.
+// Client is a typed Sonarr v3 API client. It only reads, except for
+// RunManualImport.
 type Client struct {
 	baseURL string
 	apiKey  string
@@ -198,6 +200,7 @@ func (c *Client) history(ctx context.Context, infohash string, q url.Values) ([]
 // episode, and each carries the messages of the whole download.
 type QueueItem struct {
 	DownloadID            string          `json:"downloadId"`
+	Title                 string          `json:"title"`
 	TrackedDownloadStatus string          `json:"trackedDownloadStatus"`
 	TrackedDownloadState  string          `json:"trackedDownloadState"`
 	ErrorMessage          string          `json:"errorMessage"`
@@ -254,6 +257,10 @@ type ParsedEpisode struct {
 	SeasonNumber   int   `json:"seasonNumber"`
 	EpisodeNumbers []int `json:"episodeNumbers"`
 	FullSeason     bool  `json:"fullSeason"`
+	// Quality and Languages go back to Sonarr as it wrote them.
+	Quality      json.RawMessage `json:"quality"`
+	Languages    json.RawMessage `json:"languages"`
+	ReleaseGroup string          `json:"releaseGroup"`
 }
 
 // Parse asks Sonarr how it reads a release title.
@@ -268,20 +275,35 @@ func (c *Client) Parse(ctx context.Context, title string) (*ParseResult, error) 
 }
 
 func (c *Client) getJSON(ctx context.Context, path string, q url.Values, out any) error {
-	u := c.baseURL + path
 	if len(q) > 0 {
-		u += "?" + q.Encode()
+		path += "?" + q.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	return c.do(ctx, http.MethodGet, path, nil, out)
+}
+
+func (c *Client) postJSON(ctx context.Context, path string, in, out any) error {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return fmt.Errorf("sonarr: encode %s: %w", path, err)
+	}
+	return c.do(ctx, http.MethodPost, path, bytes.NewReader(body), out)
+}
+
+func (c *Client) do(ctx context.Context, method, pathQuery string, in io.Reader, out any) error {
+	path, _, _ := strings.Cut(pathQuery, "?")
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+pathQuery, in)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("X-Api-Key", c.apiKey)
 	req.Header.Set("Accept", "application/json")
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("sonarr: GET %s: %w", path, err)
+		return fmt.Errorf("sonarr: %s %s: %w", method, path, err)
 	}
 	defer resp.Body.Close()
 
@@ -289,7 +311,7 @@ func (c *Client) getJSON(ctx context.Context, path string, q url.Values, out any
 	case resp.StatusCode == http.StatusUnauthorized:
 		return fmt.Errorf("sonarr: unauthorized (check API key)")
 	case resp.StatusCode < 200 || resp.StatusCode >= 300:
-		return fmt.Errorf("sonarr: GET %s: unexpected status %d", path, resp.StatusCode)
+		return fmt.Errorf("sonarr: %s %s: unexpected status %d", method, path, resp.StatusCode)
 	}
 
 	// The largest answer is ListSeries: about 6 KB per series without artwork

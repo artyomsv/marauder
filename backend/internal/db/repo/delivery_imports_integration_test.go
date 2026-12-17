@@ -4,7 +4,9 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -161,7 +163,39 @@ func TestDeliveryImportsLifecycle(t *testing.T) {
 	if open(id) != nil {
 		t.Error("watched for more than seven days")
 	}
-	exec(`UPDATE topic_deliveries SET completed_at = now() WHERE id = $1`, id)
+	// The user asks again: a new watch that has forgotten the old result.
+	var since time.Time
+	if err := pool.QueryRow(ctx, `SELECT completed_at FROM topic_deliveries WHERE id = $1`, id).Scan(&since); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := deliveries.SetImportHelp(ctx, id, since, 3, "TEST note"); err != nil || !ok {
+		t.Fatalf("help = %v, %v", ok, err)
+	}
+	if err := deliveries.ReopenImport(ctx, topicID, uuid.New()); !errors.Is(err, ErrNotFound) {
+		t.Errorf("another user reopened the watch: %v", err)
+	}
+	if open(id) != nil {
+		t.Error("another user's request opened the watch")
+	}
+	if err := deliveries.ReopenImport(ctx, topicID, owner); err != nil {
+		t.Fatal(err)
+	}
+	if got := open(id); got == nil || got.State != domain.ImportPending || got.Detail != "" || got.HelpTries != 0 || got.HelpNote != "" || time.Since(got.Since) > time.Hour {
+		t.Errorf("reopened import = %+v", got)
+	}
+	// An attempt of the old watch ends late.
+	if ok, err := deliveries.SetImportHelp(ctx, id, since, 3, "TEST old"); err != nil || ok {
+		t.Errorf("the old watch wrote its attempt into the new one: %v, %v", ok, err)
+	}
+	if ok, err := deliveries.SetImportHelp(ctx, id, open(id).Since, 2, "TEST note"); err != nil || !ok {
+		t.Fatalf("help of the new watch = %v, %v", ok, err)
+	}
+	if got := open(id); got == nil || got.HelpTries != 2 || got.HelpNote != "TEST note" {
+		t.Errorf("help = %+v", got)
+	}
+	if won, err := deliveries.SetImportResult(ctx, id, domain.ImportPending, domain.ImportBlocked, "TEST reason"); err != nil || !won {
+		t.Fatalf("blocked again = %v, %v", won, err)
+	}
 
 	if won, err := deliveries.SetImportResult(ctx, id, domain.ImportBlocked, domain.ImportImported, "S01E01"); err != nil || !won {
 		t.Fatalf("imported = %v, %v", won, err)
@@ -169,5 +203,8 @@ func TestDeliveryImportsLifecycle(t *testing.T) {
 	exec(`UPDATE topic_deliveries SET import_checked_at = NULL WHERE id = $1`, id)
 	if open(id) != nil {
 		t.Error("an imported delivery is still watched")
+	}
+	if err := deliveries.ReopenImport(ctx, topicID, owner); !errors.Is(err, ErrNotFound) {
+		t.Errorf("an imported download was opened again: %v", err)
 	}
 }

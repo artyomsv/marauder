@@ -167,6 +167,8 @@ export const api = {
     request<void>("PUT", `/topics/${id}/sonarr`, body),
   // Remove the link; Marauder does not link the topic by itself again.
   removeTopicSonarr: (id: string) => request<void>("DELETE", `/topics/${id}/sonarr`),
+  // Ask Sonarr again about the newest finished download. 404 without one.
+  recheckTopicSonarr: (id: string) => request<void>("POST", `/topics/${id}/sonarr/recheck`),
 
   // Instance-wide defaults new topics are created with (GET/PUT
   // /system/settings). Readable by any signed-in user — the add-topic form
@@ -276,6 +278,8 @@ export interface SonarrInstance {
   update_existing: boolean;
   // The name-for-Sonarr setting of topics this instance creates.
   default_normalize_title: boolean;
+  // Ask this Sonarr to import blocked downloads of linked topics.
+  import_help: boolean;
   last_seen_at: string | null;
   created_at: string;
   updated_at: string;
@@ -298,6 +302,8 @@ export interface SonarrInstanceBody {
   update_existing: boolean;
   // The name-for-Sonarr setting of topics this instance creates.
   default_normalize_title: boolean;
+  // Ask this Sonarr to import blocked downloads of linked topics.
+  import_help: boolean;
 }
 
 export interface SonarrTestResult {
