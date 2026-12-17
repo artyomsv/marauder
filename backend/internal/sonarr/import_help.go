@@ -129,7 +129,8 @@ func requestImport(ctx context.Context, log zerolog.Logger, inst *domain.SonarrI
 		return "", refusal("Sonarr finds no video files in the download")
 	}
 
-	files = withoutSamples(files)
+	names := d.DisplayName + "\n" + entry.Title
+	files = withoutSamples(files, names)
 
 	// The same rules as for a name on delivery: clear episodes, one quality,
 	// and Sonarr reads the result as this series.
@@ -153,7 +154,7 @@ func requestImport(ctx context.Context, log zerolog.Logger, inst *domain.SonarrI
 		return "", refusal("the release does not name its quality")
 	}
 
-	assignments, err := assignEpisodes(ctx, client, series.ID, d, entry, files, release.Episode)
+	assignments, err := assignEpisodes(ctx, client, series.ID, d, names, files, release.Episode)
 	if err != nil {
 		return "", err
 	}
@@ -173,15 +174,31 @@ func requestImport(ctx context.Context, log zerolog.Logger, inst *domain.SonarrI
 
 // withoutSamples leaves out sample files. A sample has its episode's number and
 // often another quality, but is not a second copy. Sonarr marks samples only
-// when it knows the series, so the name counts too. When nothing else would be
-// left, as for a series called "Sample", the files stay.
-func withoutSamples(files []ImportFile) []ImportFile {
-	for _, isSample := range []func(ImportFile) bool{ImportFile.rejectedAsSample, ImportFile.namedSample} {
-		if rest := slices.DeleteFunc(slices.Clone(files), isSample); len(rest) > 0 {
-			files = rest
+// when it knows the series, so the name counts too, but an episode's title can
+// hold the word: a file with an episode that no other file has stays.
+func withoutSamples(files []ImportFile, title string) []ImportFile {
+	if rest := slices.DeleteFunc(slices.Clone(files), ImportFile.rejectedAsSample); len(rest) > 0 {
+		files = rest
+	}
+	type number struct{ season, episode int }
+	elsewhere := map[number]bool{}
+	for _, f := range files {
+		if season, episodes, ok := releasetitle.FileEpisodes(f.RelativePath, title); ok && !f.namedSample() {
+			for _, e := range episodes {
+				elsewhere[number{season, e}] = true
+			}
 		}
 	}
-	return files
+	return slices.DeleteFunc(slices.Clone(files), func(f ImportFile) bool {
+		if !f.namedSample() {
+			return false
+		}
+		season, episodes, ok := releasetitle.FileEpisodes(f.RelativePath, title)
+		if !ok {
+			return len(elsewhere) > 0
+		}
+		return !slices.ContainsFunc(episodes, func(e int) bool { return !elsewhere[number{season, e}] })
+	})
 }
 
 // knownQuality reports that a quality is not Sonarr's "Unknown" (id 0).
@@ -196,7 +213,7 @@ func knownQuality(raw json.RawMessage) bool {
 
 // assignEpisodes maps each file with a clear episode to the library. Files
 // without one stay out, and so do files that are in the library already.
-func assignEpisodes(ctx context.Context, client *Client, seriesID int, d *domain.OpenImport, entry *QueueItem, files []ImportFile, release *ParsedEpisode) ([]ImportAssignment, error) {
+func assignEpisodes(ctx context.Context, client *Client, seriesID int, d *domain.OpenImport, names string, files []ImportFile, release *ParsedEpisode) ([]ImportAssignment, error) {
 	episodes, err := client.Episodes(ctx, seriesID)
 	if err != nil {
 		return nil, err
@@ -219,7 +236,7 @@ func assignEpisodes(ctx context.Context, client *Client, seriesID int, d *domain
 	taken := map[int]bool{}
 	present := 0
 	for _, f := range files {
-		season, numbers, ok := releasetitle.FileEpisodes(f.RelativePath, d.DisplayName+"\n"+entry.Title)
+		season, numbers, ok := releasetitle.FileEpisodes(f.RelativePath, names)
 		if !ok {
 			continue
 		}

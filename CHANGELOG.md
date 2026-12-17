@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Help with blocked Sonarr imports no longer skips an episode with "sample" in
+  its title.** The word now marks a sample only when another file has the same
+  episode.
+
 ## [1.35.1] - 2026-12-17
 
 ### Fixed
