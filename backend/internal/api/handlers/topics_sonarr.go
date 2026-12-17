@@ -75,6 +75,10 @@ type sonarrPreviewView struct {
 	Result    string `json:"result"`
 	Numbering string `json:"numbering"`
 	Gaps      bool   `json:"gaps"`
+	// CustomFormats match the proposed name in Sonarr; LostFormats match only
+	// the topic title.
+	CustomFormats []string `json:"custom_formats"`
+	LostFormats   []string `json:"lost_formats"`
 	// FilesKnown is false when no delivered file list exists, so the episodes
 	// are read from the tracker title only.
 	FilesKnown bool `json:"files_known"`
@@ -256,6 +260,7 @@ func (h *Topics) PreviewSonarr(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sonarrPreviewView{
 		TopicTitle: topic.DisplayName, Series: toSonarrSeriesView(series),
 		Title: res.Title, Result: res.Result, Numbering: res.Numbering, Gaps: res.Gaps,
+		CustomFormats: append([]string{}, res.Formats...), LostFormats: append([]string{}, res.LostFormats...),
 		FilesKnown: files != nil,
 	})
 }

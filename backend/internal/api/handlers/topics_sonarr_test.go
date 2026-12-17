@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -208,7 +209,7 @@ func TestTopicsPreviewSonarr(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			library := &fakeLibrary{err: tc.libraryErr, title: sonarr.TitleResult{
-				Title: "TEST Show S01E01", Result: sonarr.TitleSet, Numbering: "S01E01",
+				Title: "TEST Show S01E01", Result: sonarr.TitleSet, Numbering: "S01E01", Formats: []string{"TEST format"},
 			}}
 			h := &Topics{Topics: &ownedTopicStore{topic: tc.topic, err: tc.topicErr}, Files: tc.files, Library: library, BaseURL: "http://test"}
 			req := withURLParam(authedReq(t, user, nil), "id", id.String())
@@ -228,8 +229,9 @@ func TestTopicsPreviewSonarr(t *testing.T) {
 			want := sonarrPreviewView{
 				TopicTitle: "TEST topic", Series: toSonarrSeriesView(testChosenSeries), Title: "TEST Show S01E01",
 				Result: sonarr.TitleSet, Numbering: "S01E01", FilesKnown: tc.filesKnown,
+				CustomFormats: []string{"TEST format"}, LostFormats: []string{},
 			}
-			if got != want || library.request.TrackerTitle != "TEST topic" || len(library.request.Files) != len(tc.files.files) {
+			if !reflect.DeepEqual(got, want) || library.request.TrackerTitle != "TEST topic" || len(library.request.Files) != len(tc.files.files) {
 				t.Errorf("got %+v from %+v, want %+v", got, library.request, want)
 			}
 		})

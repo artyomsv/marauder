@@ -30,32 +30,32 @@ func TestBuild_Names(t *testing.T) {
 		"localized forum title": {
 			"Тест / TEST Show / Сезон: 4 / Серии: 1-2 из 6 (Имя Фамилия) [2024, Великобритания, WEB-DL 1080p] MVO (LostFilm) + Original",
 			"Тест (Сезон 4)", files("TEST.Show.S04E01.mkv", "TEST.Show.S04E02.mkv"),
-			"TEST Show S04E01-E02 WEB-DL 1080p Russian MVO LostFilm",
+			"TEST Show S04E01-E02 Russian WEB-DL 1080p MVO LostFilm Original",
 		},
 		"an added episode extends the range by itself": {
 			"Тест / TEST Show / Сезон: 4 / Серии: 1-2 из 6 [2024, WEB-DL 1080p] MVO",
 			"", files("TEST.Show.S04E01.mkv", "TEST.Show.S04E02.mkv", "TEST.Show.S04E03.mkv"),
-			"TEST Show S04E01-E03 WEB-DL 1080p Russian MVO",
+			"TEST Show S04E01-E03 Russian WEB-DL 1080p MVO",
 		},
 		"per-episode tracker: evidence from the file name": {
 			"Тест (TEST Show)", "TEST.Show.S03E01.1080p.rus.LostFilm.TV.mkv", files("TEST.Show.S03E01.1080p.rus.LostFilm.TV.mkv"),
-			"TEST Show S03E01 1080p Russian",
+			"TEST Show S03E01 1080p Russian LostFilm TV",
 		},
 		"scene name keeps its group": {
 			"TEST Show S01E12 1080p AMZN WEB-DL DDP5.1 H.264-MARAUDER", "", files("TEST.Show.S01E12.1080p.AMZN.WEB-DL.DDP5.1.H.264-MARAUDER.mkv"),
-			"TEST Show S01E12 WEB-DL 1080p AMZN H264 DDP5.1-MARAUDER",
+			"TEST Show S01E12 1080p AMZN WEB-DL DDP5.1 H264-MARAUDER",
 		},
 		"hdr, remux and version markers are kept": {
 			"TEST Show S01 REPACK UHD BDRemux 2160p HEVC HDR10 Dolby Vision TrueHD Atmos 7.1 Dub (Студия) + Eng", "", files("S01E01.mkv"),
-			"TEST Show S01E01 REPACK BDRemux 2160p HDR10 DV HEVC TrueHD Atmos 7.1 Russian English Dub Студия",
+			"TEST Show S01E01 Russian REPACK BDRemux 2160p HEVC HDR10 DV TrueHD Atmos 7.1 Dub Студия Eng",
 		},
 		"subtitle languages are not audio languages": {
 			"TEST Show S01 [BDRip 1080p] Dub, MVO Ukr + Sub (Rus, Eng) + Original", "", files("S01E01.mkv"),
-			"TEST Show S01E01 BDRip 1080p Ukrainian Dub MVO Subs",
+			"TEST Show S01E01 BDRip 1080p Dub MVO Ukr Subs Original",
 		},
 		"each track keeps its language": {
 			"TEST Show S01 [BDRemux 1080p] Dub (А, Б) + 3х MVO + Dub, MVO, DVO Ukr + Sub (Rus, Ukr, Eng etc.) + Original Eng", "", files("S01E01.mkv"),
-			"TEST Show S01E01 BDRemux 1080p Russian Ukrainian English Dub MVO DVO А Б Subs",
+			"TEST Show S01E01 Russian BDRemux 1080p Dub А Б 3х MVO Dub MVO DVO Ukr Subs Original Eng",
 		},
 		"WEB-DLRip is a WEBRip": {
 			"TEST Show [s01e01-12] [WEB-DLRip] [1080p]", "", files("e01.mkv"),
@@ -88,6 +88,59 @@ func TestBuild_Names(t *testing.T) {
 		"second version of every file": {
 			"TEST Show 1080p", "", files("TEST S01E01v2.mkv", "TEST S01E02v2.mkv"),
 			"TEST Show S01E01-E02 [v2] 1080p",
+		},
+		"studios in a plain list": {
+			"Тест / TEST Show (2026) WEB-DL [H.264/1080p] (сезон 2, серии 1-7 из 8) LostFilm, HDRezka, RHS (обновляемая)", "", files("TEST.Show.S02E07.mkv"),
+			"TEST Show S02E07 WEB-DL H264 1080p LostFilm HDRezka RHS",
+		},
+		"a long list in brackets": {
+			"TEST Show / Сезон: 1 [2026, США, драма, WEB-DL 1080p] 6x MVO (LostFilm, TVShows, AlexFilm, NewStudio, HDRezka Studio, LE-Production, Red Head Sound) + Original", "", files("S01E01.mkv"),
+			"TEST Show S01E01 Russian WEB-DL 1080p 6x MVO LostFilm TVShows AlexFilm NewStudio HDRezka Studio LE-Production Red Head Sound Original",
+		},
+		"warnings are kept": {
+			"TEST Show (2026) WEB-DL [H.264/1080p-LQ] (сезон 1, серии 1-2 из 2) [handmade Upscale AI] TEST", "", files("S01E01.mkv"),
+			"TEST Show S01E01 WEB-DL H264 1080p-LQ handmade Upscale AI TEST",
+		},
+		"Russian subtitles are not Russian audio": {
+			"TEST Show / Сезон: 1 [1970, США, BDRemux 1080p] Original + Rus Sub (TEST) + Eng Sub", "", files("S01E01.mkv"),
+			"TEST Show S01E01 BDRemux 1080p Original Subs",
+		},
+		"a word of the series' name is no language": {
+			"Русский Тест / TEST Show (2026) WEBRip [H.264/1080p] (сезон 1, серии 1-8 из 8)", "", files("S01E01.mkv"),
+			"TEST Show S01E01 WEBRip H264 1080p",
+		},
+		"nor is a word of an episode's title": {
+			"TEST Show", "", files("S01E01.The.English.Test.1080p.WEB-DL.mkv"),
+			"TEST Show S01E01 WEB-DL 1080p",
+		},
+		"hyphens that Sonarr takes for a group": {
+			"TEST Show S01 [WEB-DLRip-AVC 1080p, SDR, 8-bit]", "", files("S01E01.mkv"),
+			"TEST Show S01E01 WEBRip AVC 1080p SDR 8bit",
+		},
+		"UHD is not a second resolution": {
+			"TEST Show (2026) UHD BDRip [H.265/1080p] (сезон 1) Студия", "", files("S01E01.mkv"),
+			"TEST Show S01E01 BDRip H265 1080p Студия",
+		},
+		"one resolution written twice": {
+			"TEST Show (2026) WEBRip [H.265/2160p] [4K, SDR] (сезон 1)", "", files("S01E01.mkv"),
+			"TEST Show S01E01 WEBRip H265 2160p SDR",
+		},
+		"season before the series' title": {
+			"Тест (Сезон 2) / TEST Show (Season 2) (1970) WEB-DL 1080p Ukr/Eng | Sub Eng", "", files("S02E01.mkv"),
+			"TEST Show S02E01 WEB-DL 1080p Ukr Eng Subs",
+		},
+		"Cyrillic voice and language": {
+			"TEST Show S01 1080p многоголосый (Студия) + Дубляж Укр", "", files("S01E01.mkv"),
+			"TEST Show S01E01 Russian 1080p многоголосый Студия Dub Ukrainian",
+		},
+		"a studio before the year stays": {
+			"TEST Show S01 MVO (Студия) [2026, WEB-DL 1080p]", "", files("S01E01.mkv"),
+			"TEST Show S01E01 Russian MVO Студия WEB-DL 1080p",
+		},
+		"words that only the torrent's names have": {
+			"TEST Show S01 1080p", "TEST.Show.S01.1080p.WEB-DL.Studio-GRP [tracker.example]",
+			files("TEST.S01E01.One.1080p.Voice.A1.mkv", "TEST.S01E02.Two.1080p.Voice.B2.mkv"),
+			"TEST Show S01E01-E02 WEB-DL Studio Voice 1080p-GRP",
 		},
 		"a file that is no episode is ignored": {
 			"TEST Show 1080p", "", files("TEST S01E01.mkv", "Making of.mkv", "cover.jpg"),
@@ -146,9 +199,25 @@ func TestBuild_IsStable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Only the studio is lost: it was marked by its brackets.
-	if want := strings.TrimSuffix(first.String(), " Студия"); second.String() != want {
-		t.Errorf("second = %q, want %q", second, want)
+	if second.String() != first.String() {
+		t.Errorf("second = %q, want %q", second, first)
+	}
+}
+
+func TestTitle_TrackerText(t *testing.T) {
+	got, err := Build(Input{Series: show, TrackerTitle: "Тест / TEST Show / Сезон: 1 [1970, WEB-DLRip] MVO (Студия) + Sub (Rus)", Files: files("S01E01.mkv")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "TEST Show S01E01 Сезон: 1 [1970, WEB-DLRip] MVO (Студия) + Subs"; got.TrackerText() != want {
+		t.Errorf("got %q, want %q", got.TrackerText(), want)
+	}
+	bare, err := Build(Input{Series: show, TrackerTitle: "TEST Show", Files: files("S01E01.mkv")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bare.TrackerText() != "" {
+		t.Errorf("got %q for a title without a release part", bare.TrackerText())
 	}
 }
 

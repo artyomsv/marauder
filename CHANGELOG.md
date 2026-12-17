@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The name preview shows Sonarr's custom formats.** It lists the custom formats
+  that match the new name, and warns, like the notification, about those that
+  match only the tracker's title.
+
+### Fixed
+
+- **Names for Sonarr keep voice studios and other words of the tracker title.**
+  Marauder dropped every word it did not know, for example a plain list like
+  `LostFilm, HDRezka, RHS` or a warning like `1080p-LQ`, so Sonarr's custom
+  formats could not match. Now the title keeps its words, and only what is
+  understood is taken out.
+- **Russian subtitles no longer count as Russian audio** when the title writes
+  them as `Rus Sub`, and a language in the series' own name is ignored.
+
 ## [1.35.2] - 2026-12-17
 
 ### Fixed

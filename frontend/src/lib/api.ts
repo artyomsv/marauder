@@ -590,6 +590,10 @@ export interface SonarrTitleProposal {
   result: string;
   numbering: string;
   gaps: boolean;
+  // Custom formats Sonarr matches to the name, and those that match only the
+  // topic's title.
+  custom_formats: string[];
+  lost_formats: string[];
   files_known: boolean;
 }
 

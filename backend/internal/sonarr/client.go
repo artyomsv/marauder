@@ -250,6 +250,13 @@ func (c *Client) ListSeries(ctx context.Context) ([]Series, error) {
 type ParseResult struct {
 	Series  *Series        `json:"series"`
 	Episode *ParsedEpisode `json:"parsedEpisodeInfo"`
+	// Formats are the user's custom formats that match the title.
+	Formats []CustomFormat `json:"customFormats"`
+}
+
+// CustomFormat is a rule of the user that scores releases.
+type CustomFormat struct {
+	Name string `json:"name"`
 }
 
 // ParsedEpisode is the numbering part of a ParseResult.

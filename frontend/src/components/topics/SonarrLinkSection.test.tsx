@@ -34,6 +34,8 @@ const PROPOSAL = {
   result: "set",
   numbering: "S01E01-E03",
   gaps: false,
+  custom_formats: ["TEST studio"],
+  lost_formats: [] as string[],
   files_known: true,
 };
 
@@ -125,6 +127,13 @@ describe("SonarrLinkSection", () => {
     await userEvent.click(remove);
     expect(await screen.findByText("Not linked")).toBeInTheDocument();
     expect(mockApi.removeTopicSonarr).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the custom formats, and warns about those the name lost", async () => {
+    proposal = { ...PROPOSAL, lost_formats: ["TEST lost"] };
+    show(LINK);
+    expect(await screen.findByText("TEST studio")).toBeInTheDocument();
+    expect(screen.getByText(/not to the new name: TEST lost/)).toBeInTheDocument();
   });
 
   it("says why a torrent keeps its name", async () => {
