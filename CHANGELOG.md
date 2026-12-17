@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-17
+
 ### Added
 
 - **See whether Sonarr imported a download.** For a topic with a linked series,
