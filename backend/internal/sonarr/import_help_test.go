@@ -142,9 +142,6 @@ func TestImportHelp(t *testing.T) {
 			detail: mismatch + ". Import help: its seasons and episodes are not clear"},
 		"two files for one episode": {sonarr: helpServer{files: importFiles("a/S04E01.mkv", "b/S04E01.mkv")},
 			detail: mismatch + ". Import help: two files are S04E01"},
-		"a sample is not a second copy": {sonarr: helpServer{files: append(importFiles("S04E01.mkv"),
-			ImportFile{ID: 9, Path: "/dl/Sample/S04E01.mkv", RelativePath: "Sample/S04E01.mkv", Size: 10,
-				Rejections: []Rejection{{Reason: "Sample"}}})}, imported: []int{101}},
 		"sonarr rejects one": {sonarr: helpServer{files: importFiles("S04E01.mkv", "S04E02.mkv"),
 			rejections: map[string]string{"S04E01.mkv": "Not an upgrade"}}, imported: []int{102}},
 		"sonarr rejects all": {sonarr: helpServer{files: importFiles("S04E01.mkv"),
@@ -230,5 +227,42 @@ func TestImportHelp_OldAttemptLeavesANewWatchAlone(t *testing.T) {
 	w.tick(context.Background())
 	if store.open[0].State != domain.ImportPending || len(emitted.list) != 0 {
 		t.Errorf("state %q, events %+v, want the new watch untouched", store.open[0].State, emitted.list)
+	}
+}
+
+// The real file is imported and the sample is not, also when Sonarr does not
+// know the series and so does not check for samples.
+func TestImportHelp_LeavesSamplesOut(t *testing.T) {
+	const real = "S04E01.1080p.mkv"
+	for name, tc := range map[string]struct {
+		files []string
+		// reasons are Sonarr's rejections in its list, by file.
+		reasons  map[string]string
+		imported string
+	}{
+		"marked by sonarr": {files: []string{real, "extra/S04E01.480p.mkv"},
+			reasons: map[string]string{"extra/S04E01.480p.mkv": "Sample"}, imported: real},
+		"series unknown, folder": {files: []string{"Sample/S04E01.480p.mkv", real},
+			reasons: map[string]string{"Sample/S04E01.480p.mkv": "Unknown Series", real: "Unknown Series"}, imported: real},
+		"series unknown, name": {files: []string{real, "S04E01.480p-sample.mkv"},
+			reasons: map[string]string{"S04E01.480p-sample.mkv": "Unknown Series", real: "Unknown Series"}, imported: real},
+		"a series called sample": {files: []string{"The.Sample.S04E01.mkv"}, imported: "The.Sample.S04E01.mkv"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := importFiles(tc.files...)
+			for i := range files {
+				if reason := tc.reasons[files[i].RelativePath]; reason != "" {
+					files[i].Rejections = []Rejection{{Reason: reason}}
+				}
+			}
+			sonarr := &helpServer{files: files}
+			w, store, _ := newHelpTest(t, sonarr, true)
+			// Without a quality in the title, the files' names decide it.
+			store.open[0].DisplayName = "TEST Сезон: 4"
+			w.tick(context.Background())
+			if len(sonarr.imported) != 1 || sonarr.imported[0].Path != "/dl/"+tc.imported {
+				t.Errorf("imported %+v, want only %s; note %q", sonarr.imported, tc.imported, store.open[0].HelpNote)
+			}
+		})
 	}
 }
