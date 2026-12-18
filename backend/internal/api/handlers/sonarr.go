@@ -82,7 +82,7 @@ type instanceReq struct {
 	DefaultNormalizeTitle    bool     `json:"default_normalize_title"`
 	ImportHelp               bool     `json:"import_help"`
 	CleanupMissing           bool     `json:"cleanup_missing"`
-	CleanupGraceDays         int      `json:"cleanup_grace_days"`
+	CleanupGraceDays         *int     `json:"cleanup_grace_days"`
 	CleanupAction            string   `json:"cleanup_action"`
 }
 
@@ -266,11 +266,13 @@ func (h *Sonarr) decodeInstance(r *http.Request) (domain.SonarrInstance, *proble
 	if req.PollIntervalSec < 0 {
 		return domain.SonarrInstance{}, problem.ErrUnprocessable("poll_interval_sec must be >= 0")
 	}
-	// An API client that does not know these fields gets the defaults.
-	if req.CleanupGraceDays == 0 {
-		req.CleanupGraceDays = domain.SonarrCleanupDefaultDays
+	// An API client that does not know these fields gets the defaults. A 0 that
+	// was sent is refused: it must not turn into 7 days unnoticed.
+	graceDays := domain.SonarrCleanupDefaultDays
+	if req.CleanupGraceDays != nil {
+		graceDays = *req.CleanupGraceDays
 	}
-	if req.CleanupGraceDays < 1 || req.CleanupGraceDays > domain.SonarrCleanupMaxDays {
+	if graceDays < 1 || graceDays > domain.SonarrCleanupMaxDays {
 		return domain.SonarrInstance{}, problem.ErrUnprocessable("cleanup_grace_days must be between 1 and 90")
 	}
 	if req.CleanupAction == "" {
@@ -299,7 +301,7 @@ func (h *Sonarr) decodeInstance(r *http.Request) (domain.SonarrInstance, *proble
 		DefaultNormalizeTitle:    req.DefaultNormalizeTitle,
 		ImportHelp:               req.ImportHelp,
 		CleanupMissing:           req.CleanupMissing,
-		CleanupGraceDays:         req.CleanupGraceDays,
+		CleanupGraceDays:         graceDays,
 		CleanupAction:            req.CleanupAction,
 	}, nil
 }

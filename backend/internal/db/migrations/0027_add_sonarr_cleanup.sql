@@ -5,9 +5,9 @@
 ALTER TABLE sonarr_instances
     ADD COLUMN cleanup_missing BOOLEAN NOT NULL DEFAULT false,
     ADD COLUMN cleanup_grace_days INTEGER NOT NULL DEFAULT 7
-        CHECK (cleanup_grace_days BETWEEN 1 AND 90),
+        CONSTRAINT sonarr_instances_cleanup_grace_days_range CHECK (cleanup_grace_days BETWEEN 1 AND 90),
     ADD COLUMN cleanup_action TEXT NOT NULL DEFAULT 'delete'
-        CHECK (cleanup_action IN ('delete', 'pause'));
+        CONSTRAINT sonarr_instances_cleanup_action_valid CHECK (cleanup_action IN ('delete', 'pause'));
 -- missing_since is when a sweep first saw the series absent; NULL means present
 -- or not watched. missing_handled_at is when the topic was paused for this
 -- absence, so that happens only once.

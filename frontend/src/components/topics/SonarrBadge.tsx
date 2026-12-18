@@ -3,6 +3,7 @@ import { Clock, Tv } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useT } from "@/i18n";
 import type { Topic } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { useSonarrCleanupText } from "./useSonarrCleanupText";
 
 /**
@@ -21,7 +22,7 @@ export function SonarrBadge({ topic }: { topic: Topic }) {
   return (
     <Badge
       variant={cleanup ? "warning" : "secondary"}
-      className="max-w-64 shrink-0 gap-1 font-normal"
+      className={cn("max-w-64 shrink-0 gap-1 font-normal", cleanup && "text-warning")}
       title={cleanup ?? (series ? t("topics.sonarr.linked", { series: series.Title }) : undefined)}
     >
       <Icon className="size-3 shrink-0" />

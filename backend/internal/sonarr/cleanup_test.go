@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -106,10 +107,14 @@ func (f *fakeCleanupStore) PauseMissingTopic(_ context.Context, _ uuid.UUID, _ s
 	return f.act("pause", m)
 }
 
-type recordedAudit struct{ actions []string }
+type recordedAudit struct {
+	actions []string
+	details []map[string]any
+}
 
-func (r *recordedAudit) Generic(_ *uuid.UUID, action, _, _, _ string, _ map[string]any) {
+func (r *recordedAudit) Generic(_ *uuid.UUID, action, _, _, _ string, details map[string]any) {
 	r.actions = append(r.actions, action)
+	r.details = append(r.details, details)
 }
 
 // librarySonarr answers the whole library, and lookups by TVDB id separately,
@@ -278,6 +283,21 @@ func TestCleaner_DueTopics(t *testing.T) {
 				t.Errorf("audit = %q, want %q", got, tc.audit)
 			}
 		})
+	}
+}
+
+// The audit log outlives the topic and every admin can read it.
+func TestCleaner_AuditHasNoSecretFromTheURL(t *testing.T) {
+	m := missingLink(700)
+	m.URL = "https://indexer.invalid/api?t=search&apikey=TEST-secret"
+	store := &fakeCleanupStore{linked: []int{100, 700}, due: []repo.MissingLink{m}}
+	run := newCleanupRun(t, &librarySonarr{library: []Series{*testSeries(1, 100, "TEST Other")}}, store, domain.SonarrCleanupDelete)
+	run.cleaner.tick(context.Background(), time.Now())
+	if len(run.audit.details) != 1 {
+		t.Fatalf("audit entries = %d, want 1", len(run.audit.details))
+	}
+	if got := fmt.Sprint(run.audit.details[0]); strings.Contains(got, "TEST-secret") {
+		t.Errorf("the audit entry has the apikey: %s", got)
 	}
 }
 

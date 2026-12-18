@@ -160,7 +160,7 @@ open decision 11.2.
 
 Audit entry: `audit.Generic(&ownerID, action, "topic",
 topicID, "success", details)`, where `action` is `topic_removed_series_missing`
-or `topic_paused_series_missing`, with display name, URL, series title, TVDB id,
+or `topic_paused_series_missing`, with display name, public URL (no apikey), series title, TVDB id,
 instance name and `missing_since`.
 
 ### 4.4 The pause action
@@ -221,6 +221,10 @@ The code differs from the sketches below in these points. The code is right:
 
 - `SonarrInstances.Update` joins the old row into the update
   (`UPDATE ... FROM prev`), so it is read before it changes.
+- `Update` first locks the instance in a statement of its own, and `MarkMissing`
+  locks it `FOR SHARE`. One waits for the other, so no mark stays behind when the
+  cleanup is switched off during a sweep.
+- A grace period of `0` in a request is a 422. Only an absent field means 7.
 - `RemoveMissingTopic` locks the link row first (`FOR UPDATE`). Postgres then
   checks the condition again when a link change was running at the same moment.
 - There is no `ClearMissing`: `ClearReturned` with one TVDB id does the same.
@@ -241,9 +245,9 @@ The code differs from the sketches below in these points. The code is right:
 ALTER TABLE sonarr_instances
     ADD COLUMN cleanup_missing BOOLEAN NOT NULL DEFAULT false,
     ADD COLUMN cleanup_grace_days INTEGER NOT NULL DEFAULT 7
-        CHECK (cleanup_grace_days BETWEEN 1 AND 90),
+        CONSTRAINT sonarr_instances_cleanup_grace_days_range CHECK (cleanup_grace_days BETWEEN 1 AND 90),
     ADD COLUMN cleanup_action TEXT NOT NULL DEFAULT 'delete'
-        CHECK (cleanup_action IN ('delete', 'pause'));
+        CONSTRAINT sonarr_instances_cleanup_action_valid CHECK (cleanup_action IN ('delete', 'pause'));
 -- When a sweep first saw the series absent. NULL: present, or not watched.
 ALTER TABLE topic_sonarr_links
     ADD COLUMN missing_since TIMESTAMPTZ,
@@ -273,7 +277,7 @@ five columns.
   `CleanupAfter *time.Time`, `CleanupAction string`. `CleanupAfter` is nil unless
   the instance is enabled with the switch on and the link is not handled.
 - `handlers/sonarr.go`: `cleanup_missing`, `cleanup_grace_days` and `cleanup_action` in
-  `instanceReq` and `instanceView`. Days `0` in a request means 7. Outside
+  `instanceReq` and `instanceView`. Absent days in a request mean 7. Outside
   1 to 90 is a 400, like the other field checks there. An empty action means
   `delete`; any other unknown value is a 400.
 - `repo/sonarr_instances.go`: the three columns in `sonarrCols`, `Create`, `Update`.
@@ -564,24 +568,36 @@ Delete or pause is decided: it is a setting, with delete as the default (4.4).
 3. **Numbers.** Sweep every hour, hold at 5 series and
    more than half. Recommended as written; all are constants.
 
-## 12. To measure before release
+## 12. Measured
 
-Not verified. Check in the lab of the earlier spec (throwaway Sonarr 4):
+Measured on 2026-12-18 with throwaway containers: Sonarr 4.0.17.2952, 4.0.20.3014
+and 4.0.0.748, SQLite. The large library had 3000 series and 384,273 episodes.
 
-1. A removed series is absent from `GET /api/v3/series` at once, and
-   `?tvdbId=` answers 200 with `[]`.
-2. A Sonarr that is starting or migrating its database answers with an error,
-   not with 200 and a short list. If it can answer a short list, the hold of
-   section 5 is the only protection and its numbers need a second look.
-3. A reset database keeps the API key (believed to live in `config.xml`). If
-   so, "200 with an empty library" is a real case and check 5.2 is needed.
-4. Time and size of `GET /api/v3/series` for a library of a few thousand
-   series, against the client timeout (30 s by default).
-5. Whether Sonarr deletes the grab history of a removed series. This does not
-   change the design (the cursor already prevents re-reading). It tells what
-   the backfill sees.
-6. What each client does when a re-created topic delivers an infohash it
-   already has.
+1. **A removed series is gone at once.** It is absent from `GET /api/v3/series`,
+   and `?tvdbId=` answers 200 with `[]`.
+2. **No short list was seen.** `GET /api/v3/series` was sent one after the other
+   through a cold start, two restarts, a kill, an image change and a database
+   upgrade (schema 200 to 217). Until Sonarr was ready there was no HTTP answer
+   at all. The first 200 always had the whole library. Not measured: a Sonarr on
+   PostgreSQL, and one behind a reverse proxy (its error page is not a 200).
+3. **An erased database keeps the API key** and answers 200 with `[]`. The
+   empty-library hold (5.2) is needed.
+4. **3000 series: 15.1 MB in 2.5 to 2.8 s**, against a timeout of 30 s and a body
+   limit of 64 MiB. A library above about 12,000 series would pass the limit. The
+   answer then cannot be decoded, and the sweep ends without a change.
+5. **Sonarr deletes the history of a removed series** (one test row).
+6. **A torrent that the client already has**, after a topic is added again:
+   Transmission 4.1.2 answers `torrent-duplicate` with `success`. Deluge 2.2.0
+   answers with the error `Torrent already in session`, for a file and for a
+   magnet. The Deluge plugin reported that as a failed delivery; it now counts as
+   delivered. qBittorrent was not measured here; its plugin already accepts a
+   duplicate.
+7. **The whole feature against a real Sonarr** (4.0.20.3014), in a separate
+   Marauder with test topics. The grace period was passed by moving
+   `missing_since` back by 8 days. Delete, pause once, a resumed topic, a
+   returned series, a removed link, another series, the switch off, 5 of 5
+   missing, an empty library and a 503 all gave the designed result. The empty
+   library and the 503 came from a stub server.
 
 ## 13. Tests
 

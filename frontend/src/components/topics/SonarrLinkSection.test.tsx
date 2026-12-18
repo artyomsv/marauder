@@ -12,6 +12,7 @@ vi.mock("@/lib/api", async () => {
 });
 
 import { api, type SonarrLink, type Topic } from "@/lib/api";
+import { QK } from "@/lib/queryKeys";
 import { SonarrLinkSection } from "./SonarrLinkSection";
 
 const mockApi = api as unknown as {
@@ -43,13 +44,15 @@ let instances: unknown[] | null;
 let proposal: unknown;
 
 function show(link: SonarrLink | null) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <SonarrLinkSection topic={{ ID: "t-1", SonarrLink: link } as Topic} clientId="" />
     </QueryClientProvider>,
   );
+  // What the Topics page does when it reads the list again.
+  return (fresh: Partial<Topic>) =>
+    act(async () => client.setQueryData(QK.topics, { topics: [{ ID: "t-1", ...fresh }] }));
 }
 
 beforeEach(() => {
@@ -81,6 +84,18 @@ describe("SonarrLinkSection", () => {
     expect(screen.getByText(/will be deleted after .*remove the link/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remove the link" }));
     await waitFor(() => expect(screen.queryByText(/will be deleted after/)).not.toBeInTheDocument());
+  });
+
+  it("keeps the cleanup notice up to date while the card is open", async () => {
+    const refetched = show(LINK);
+    const missing = { ...LINK, CleanupAfter: "1970-01-08T12:00:00Z", CleanupAction: "pause" as const };
+    expect(screen.queryByText(/will be paused after/)).not.toBeInTheDocument();
+    await refetched({ SonarrLink: missing });
+    expect(screen.getByText(/will be paused after/)).toBeInTheDocument();
+    await refetched({ SonarrLink: LINK });
+    expect(screen.queryByText(/will be paused after/)).not.toBeInTheDocument();
+    await refetched({ SonarrLink: { ...missing, Series: { ...LINK.Series, TVDBID: 900 } } });
+    expect(screen.queryByText(/will be paused after/)).not.toBeInTheDocument();
   });
 
   it("links a topic added by hand after showing the preview", async () => {

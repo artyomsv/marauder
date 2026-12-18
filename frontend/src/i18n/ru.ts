@@ -475,6 +475,7 @@ const ru: Record<string, string> = {
   "events.series_missing": "сериала больше нет в Sonarr",
   "events.series_returned": "сериал снова в Sonarr",
   "events.topic_paused": "пауза: сериал удалён из Sonarr",
+  "events.cleanup_held": "очистка Sonarr приостановлена",
   "events.topic_reset": "тема сброшена",
 
   // Topic history timeline

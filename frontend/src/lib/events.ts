@@ -111,6 +111,7 @@ export const EVENT_LABELS: Record<string, string> = {
   "series.missing": "events.series_missing",
   "series.returned": "events.series_returned",
   "topic.paused": "events.topic_paused",
+  "cleanup.held": "events.cleanup_held",
   // legacy aliases still present on older notifier rows
   updated: "events.release_found",
   error: "events.check_failed",

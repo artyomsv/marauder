@@ -88,6 +88,7 @@ func TestSonarr_CleanupSettings(t *testing.T) {
 		"defaults":       {"", http.StatusCreated, false, 7, "delete"},
 		"all set":        {`,"cleanup_missing":true,"cleanup_grace_days":90,"cleanup_action":"pause"`, http.StatusCreated, true, 90, "pause"},
 		"too many days":  {`,"cleanup_grace_days":91`, http.StatusUnprocessableEntity, false, 0, ""},
+		"zero days":      {`,"cleanup_grace_days":0`, http.StatusUnprocessableEntity, false, 0, ""},
 		"negative days":  {`,"cleanup_grace_days":-1`, http.StatusUnprocessableEntity, false, 0, ""},
 		"unknown action": {`,"cleanup_action":"TEST"`, http.StatusUnprocessableEntity, false, 0, ""},
 	}

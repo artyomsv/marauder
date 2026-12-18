@@ -22,6 +22,7 @@ type sonarrInstancesPool interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // SonarrInstances is the repository for the sonarr_instances table — one row per
@@ -161,6 +162,10 @@ func (r *SonarrInstances) Create(ctx context.Context, master *crypto.MasterKey, 
 // cleanup stops or the connection changes: a mark says "gone from this Sonarr",
 // and another URL or key may mean another Sonarr. prev is joined into the update
 // so that its row is read before it changes.
+//
+// The instance is locked by a statement of its own. It waits for a running
+// SonarrLinks.MarkMissing, and only a statement that starts after that wait
+// sees the new marks.
 func (r *SonarrInstances) Update(ctx context.Context, master *crypto.MasterKey, id uuid.UUID, inst domain.SonarrInstance) (*domain.SonarrInstance, error) {
 	allowed := inst.AllowedTrackers
 	if allowed == nil {
@@ -168,7 +173,7 @@ func (r *SonarrInstances) Update(ctx context.Context, master *crypto.MasterKey, 
 	}
 	q := `
 WITH prev AS (
-    SELECT id AS prev_id, url AS prev_url FROM sonarr_instances WHERE id = $17 FOR UPDATE
+    SELECT id AS prev_id, url AS prev_url FROM sonarr_instances WHERE id = $17
 ), upd AS (
 UPDATE sonarr_instances s SET
     name                 = $1,
@@ -218,12 +223,23 @@ WHERE l.instance_id = upd.id AND l.missing_since IS NOT NULL
   AND (NOT upd.enabled OR NOT upd.cleanup_missing OR ` + connectionChanged + `)
 )
 SELECT ` + sonarrCols + ` FROM upd`
-	updated, err := scanInstance(r.pool.QueryRow(ctx, q, args...), master)
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("sonarr_instances: update: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // does nothing after the commit
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM sonarr_instances WHERE id = $1 FOR NO KEY UPDATE`, id); err != nil {
+		return nil, fmt.Errorf("sonarr_instances: update: lock: %w", err)
+	}
+	updated, err := scanInstance(tx.QueryRow(ctx, q, args...), master)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, fmt.Errorf("sonarr_instances: update: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("sonarr_instances: update: commit: %w", err)
 	}
 	return &updated, nil
 }

@@ -232,6 +232,73 @@ func TestSonarrCleanup_AChangeInBetweenStopsIt(t *testing.T) {
 	}
 }
 
+// A sweep and an admin who switches the cleanup off meet, in both orders. A mark
+// that stayed would make the topic due at once when the cleanup is on again.
+func TestSonarrCleanup_SwitchingOffDuringAMarkLeavesNoMark(t *testing.T) {
+	mark := func(ctx context.Context, s *cleanupSetup, pool sonarrInstancesPool) error {
+		_, err := (&SonarrLinks{pool: pool}).MarkMissing(ctx, s.inst.ID, cleanupURL, []int{100})
+		return err
+	}
+	master := testMasterKey(t)
+	switchOff := func(ctx context.Context, s *cleanupSetup, pool sonarrInstancesPool) error {
+		inst := s.inst
+		inst.CleanupMissing = false
+		_, err := (&SonarrInstances{pool: pool}).Update(ctx, master, inst.ID, inst)
+		return err
+	}
+	type step func(context.Context, *cleanupSetup, sonarrInstancesPool) error
+	for name, order := range map[string][2]step{
+		"the mark is first":   {mark, switchOff},
+		"the switch is first": {switchOff, mark},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newCleanupSetup(t, domain.SonarrCleanupDelete)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			tx, err := s.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			if err := order[0](ctx, s, tx); err != nil {
+				t.Fatal(err)
+			}
+			second := make(chan error, 1)
+			go func() { second <- order[1](ctx, s, s.pool) }()
+			s.waitUntilBlockedBy(ctx, t, tx.Conn().PgConn().PID(), second)
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-second; err != nil {
+				t.Fatal(err)
+			}
+			if s.marked(t) {
+				t.Error("a mark stayed after the cleanup was switched off")
+			}
+		})
+	}
+}
+
+// waitUntilBlockedBy returns when a statement waits for the given connection.
+func (s *cleanupSetup) waitUntilBlockedBy(ctx context.Context, t *testing.T, pid uint32, finished <-chan error) {
+	t.Helper()
+	for {
+		var blocked bool
+		if err := s.pool.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid)))`, int32(pid)).Scan(&blocked); err != nil {
+			t.Fatalf("wait for the second statement: %v", err)
+		}
+		if blocked {
+			return
+		}
+		select {
+		case err := <-finished:
+			t.Fatalf("the second statement did not wait for the first one (err = %v)", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
 func TestSonarrCleanup_AnUnrelatedEditKeepsTheMark(t *testing.T) {
 	s := newCleanupSetup(t, domain.SonarrCleanupDelete)
 	s.mark(t, 1)

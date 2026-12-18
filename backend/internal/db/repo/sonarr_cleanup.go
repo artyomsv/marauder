@@ -100,15 +100,21 @@ RETURNING `+missingLinkCols, instanceID, nonNilInts(present))
 
 // MarkMissing marks an instance's links whose series is not among the present
 // ones and returns the new marks. It writes nothing when the instance changed
-// since the caller read the library from url.
+// since the caller read the library from url. The instance row is locked against
+// SonarrInstances.Update: without that, a mark could be written while the
+// cleanup is switched off and keep an old date for the day it is on again.
 func (r *SonarrLinks) MarkMissing(ctx context.Context, instanceID uuid.UUID, url string, present []int) ([]MissingLink, error) {
 	return r.queryMissing(ctx, "mark missing", `
+WITH inst AS (
+    SELECT id FROM sonarr_instances
+    WHERE id = $1 AND enabled AND cleanup_missing AND url = $2
+    FOR SHARE
+)
 UPDATE topic_sonarr_links l SET missing_since = now(), updated_at = now()
-FROM topics t, sonarr_instances i
-WHERE l.instance_id = $1 AND NOT l.detached AND l.missing_since IS NULL
+FROM topics t, inst i
+WHERE l.instance_id = i.id AND NOT l.detached AND l.missing_since IS NULL
   AND NOT (l.tvdb_id = ANY($3::int[]))
   AND t.id = l.topic_id
-  AND i.id = l.instance_id AND i.enabled AND i.cleanup_missing AND i.url = $2
 RETURNING `+missingLinkCols, instanceID, url, nonNilInts(present))
 }
 

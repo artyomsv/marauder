@@ -87,7 +87,9 @@ export function toBody(f: SonarrForm): SonarrInstanceBody {
     default_normalize_title: f.default_normalize_title,
     import_help: f.import_help,
     cleanup_missing: f.cleanup_missing,
-    cleanup_grace_days: f.cleanup_grace_days,
+    // The field is hidden while the cleanup is off, so a wrong value left in it
+    // must not stop the save.
+    cleanup_grace_days: f.cleanup_missing ? f.cleanup_grace_days : f.cleanup_grace_days || 7,
     cleanup_action: f.cleanup_action,
   };
 }

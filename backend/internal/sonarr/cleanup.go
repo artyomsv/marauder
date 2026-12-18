@@ -14,6 +14,7 @@ import (
 	"github.com/artyomsv/marauder/backend/internal/domain"
 	"github.com/artyomsv/marauder/backend/internal/events"
 	"github.com/artyomsv/marauder/backend/internal/metrics"
+	"github.com/artyomsv/marauder/backend/internal/plugins/registry"
 )
 
 // Cleanup of topics whose series left Sonarr (artyomsv/marauder#297). Off by
@@ -264,7 +265,9 @@ func (c *Cleaner) announceReturned(ctx context.Context, inst domain.SonarrInstan
 }
 
 // announceDone reports a deleted or paused topic. The history of a deleted
-// topic is deleted with it, so the audit entry is what remains.
+// topic is deleted with it, so the audit entry is what remains. Every admin can
+// read that entry, so it has only the public address: an indexer link carries
+// the user's apikey.
 func (c *Cleaner) announceDone(ctx context.Context, inst domain.SonarrInstance, m repo.MissingLink) {
 	typ, title, outcome, action := events.TopicRemoved, "Topic deleted: ", "removed", "topic_removed_series_missing"
 	if inst.CleanupAction == domain.SonarrCleanupPause {
@@ -274,7 +277,7 @@ func (c *Cleaner) announceDone(ctx context.Context, inst domain.SonarrInstance, 
 	metrics.SonarrCleanupLinksTotal.WithLabelValues(outcome).Inc()
 	c.logTopic(inst, m).Str("missing_since", since).Str("outcome", outcome).Msg("cleaned up a topic whose series left sonarr")
 	c.audit.Generic(&m.UserID, action, "topic", m.TopicID.String(), "success", map[string]any{
-		"display_name": m.DisplayName, "url": m.URL, "series": m.SeriesTitle, "tvdb_id": m.TVDBID,
+		"display_name": m.DisplayName, "url": registry.PublicSourceURL(m.URL), "series": m.SeriesTitle, "tvdb_id": m.TVDBID,
 		"instance": inst.Name, "missing_since": since,
 	})
 	ev := c.topicEvent(typ, m)

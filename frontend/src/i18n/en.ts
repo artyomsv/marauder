@@ -478,6 +478,7 @@ const en: Record<string, string> = {
   "events.series_missing": "series no longer in Sonarr",
   "events.series_returned": "series is back in Sonarr",
   "events.topic_paused": "paused: series left Sonarr",
+  "events.cleanup_held": "Sonarr cleanup on hold",
   "events.topic_reset": "topic reset",
 
   // Topic history timeline

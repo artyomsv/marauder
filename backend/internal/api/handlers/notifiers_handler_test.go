@@ -110,7 +110,7 @@ func TestNotifiers_Update_PassesIsDefault(t *testing.T) {
 }
 
 func TestValidNotifierEvents_FiltersAndDefaults(t *testing.T) {
-	// empty -> full canonical notifiable set (7 entries)
+	// empty -> full canonical notifiable set (12 entries)
 	if got := validNotifierEvents(nil); len(got) != 12 {
 		t.Errorf("default set size = %d, want 12", len(got))
 	}

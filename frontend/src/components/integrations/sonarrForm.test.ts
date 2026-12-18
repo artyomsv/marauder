@@ -68,6 +68,12 @@ describe("cleanup settings", () => {
     expect(instanceToBody(source)).toMatchObject(expected);
   });
 
+  it("send an emptied days field as it is only while it is on screen", () => {
+    const form = { ...EMPTY_FORM, cleanup_grace_days: 0 };
+    expect(toBody({ ...form, cleanup_missing: true }).cleanup_grace_days).toBe(0);
+    expect(toBody({ ...form, cleanup_missing: false }).cleanup_grace_days).toBe(7);
+  });
+
   it("start switched off, with 7 days and delete", () => {
     expect(toBody(EMPTY_FORM)).toMatchObject({
       cleanup_missing: false,

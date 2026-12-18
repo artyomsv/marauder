@@ -150,6 +150,23 @@ func (p *fakeSonarrPool) QueryRow(_ context.Context, sql string, args ...any) pg
 	return fakeSonarrRow{vals: p.row, scanErr: p.queryRowErr}
 }
 
+func (p *fakeSonarrPool) Begin(context.Context) (pgx.Tx, error) { return fakeSonarrTx{pool: p}, nil }
+
+// fakeSonarrTx sends a transaction's statements to its pool.
+type fakeSonarrTx struct {
+	pgx.Tx
+	pool *fakeSonarrPool
+}
+
+func (tx fakeSonarrTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	return tx.pool.Exec(ctx, sql, args...)
+}
+func (tx fakeSonarrTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return tx.pool.QueryRow(ctx, sql, args...)
+}
+func (tx fakeSonarrTx) Commit(context.Context) error   { return nil }
+func (tx fakeSonarrTx) Rollback(context.Context) error { return nil }
+
 // fullRow builds the RETURNING/SELECT row used by scanInstance.
 func fullRow(id uuid.UUID, name string, enabled bool, url string, enc, nonce []byte) []any {
 	return []any{
