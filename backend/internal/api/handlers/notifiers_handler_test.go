@@ -111,8 +111,8 @@ func TestNotifiers_Update_PassesIsDefault(t *testing.T) {
 
 func TestValidNotifierEvents_FiltersAndDefaults(t *testing.T) {
 	// empty -> full canonical notifiable set (7 entries)
-	if got := validNotifierEvents(nil); len(got) != 7 {
-		t.Errorf("default set size = %d, want 7", len(got))
+	if got := validNotifierEvents(nil); len(got) != 12 {
+		t.Errorf("default set size = %d, want 12", len(got))
 	}
 	// drops legacy 'updated' is allowed-through (kept for back-compat) but
 	// unknown junk is dropped
