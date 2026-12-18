@@ -280,10 +280,16 @@ export interface SonarrInstance {
   default_normalize_title: boolean;
   // Ask this Sonarr to import blocked downloads of linked topics.
   import_help: boolean;
+  // What happens to a linked topic whose series left this Sonarr.
+  cleanup_missing: boolean;
+  cleanup_grace_days: number;
+  cleanup_action: SonarrCleanupAction;
   last_seen_at: string | null;
   created_at: string;
   updated_at: string;
 }
+
+export type SonarrCleanupAction = "delete" | "pause";
 
 // Body of POST/PUT /system/sonarr/instances. An empty api_key keeps the stored
 // one on update (and means "no key" on create).
@@ -304,6 +310,10 @@ export interface SonarrInstanceBody {
   default_normalize_title: boolean;
   // Ask this Sonarr to import blocked downloads of linked topics.
   import_help: boolean;
+  // What happens to a linked topic whose series left this Sonarr.
+  cleanup_missing: boolean;
+  cleanup_grace_days: number;
+  cleanup_action: SonarrCleanupAction;
 }
 
 export interface SonarrTestResult {
@@ -610,6 +620,12 @@ export interface SonarrLink {
   };
   // Give the topic's torrents a name Sonarr can read.
   NormalizeTitle: boolean;
+  // When the cleanup paused the topic because the series left Sonarr.
+  MissingHandledAt?: string | null;
+  // When the cleanup will delete or pause the topic; empty while the series is
+  // in Sonarr or the cleanup is off.
+  CleanupAfter?: string | null;
+  CleanupAction?: SonarrCleanupAction | "";
 }
 
 export type Topic = {

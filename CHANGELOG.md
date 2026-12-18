@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Clean up topics when their series leaves Sonarr.** A new setting of each
+  Sonarr instance, off by default. When a linked series is gone from Sonarr for a
+  number of days you choose (7 by default), Marauder deletes the topic or pauses
+  it. It tells you when the wait starts and when it acts. Torrents and files
+  stay. Nothing happens when Sonarr does not answer, has an empty library or
+  misses most of the linked series at once.
+
+### Fixed
+
+- A linked series that Sonarr returns without a title is no longer logged as
+  removed from Sonarr.
+- After a lost connection the topic list is loaded again, so it cannot keep
+  showing a topic that was removed in the meantime.
+
 ## [1.35.3] - 2026-12-17
 
 ### Added

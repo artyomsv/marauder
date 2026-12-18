@@ -47,7 +47,8 @@ func testLink() *domain.SonarrLink {
 
 func linkRow(l *domain.SonarrLink) []any {
 	return []any{l.TopicID, l.InstanceID, l.Series.ID, l.Series.TVDBID, l.Series.Title,
-		l.Series.Year, l.Series.Type, l.GrabbedTitle, l.GrabbedDownloadID, l.NormalizeTitle, l.ValidatedAt}
+		l.Series.Year, l.Series.Type, l.GrabbedTitle, l.GrabbedDownloadID, l.NormalizeTitle, l.ValidatedAt,
+		l.MissingHandledAt, l.CleanupAfter, l.CleanupAction}
 }
 
 func TestSonarrLinks_Create_ReportsWhetherARowWasWritten(t *testing.T) {

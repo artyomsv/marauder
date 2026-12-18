@@ -201,6 +201,13 @@ const en: Record<string, string> = {
   "settings.sonarr.importHelp": "Help with blocked imports",
   "settings.sonarr.importHelpHint":
     "When this Sonarr blocks a download of a linked topic, Marauder tells it which episode each file is and asks it to import them. Only for files with clear episodes, and only when Sonarr has no objection.",
+  "settings.sonarr.cleanup": "Clean up topics when their series leaves Sonarr",
+  "settings.sonarr.cleanupHint":
+    "Applies to every topic linked to a series of this instance. Marauder waits for the grace period, then deletes or pauses the topic. Torrents and files stay.",
+  "settings.sonarr.cleanupDays": "Grace period (days)",
+  "settings.sonarr.cleanupAction": "After the grace period",
+  "settings.sonarr.cleanupActionDelete": "Delete the topic",
+  "settings.sonarr.cleanupActionPause": "Pause the topic",
   "settings.sonarr.lastSeen": "Last poll",
   "settings.sonarr.test": "Test connection",
   "settings.sonarr.testing": "Testing…",
@@ -381,6 +388,14 @@ const en: Record<string, string> = {
 
   // Folder name in the client (issue #225)
   "topics.sonarr.linked": "Linked to the Sonarr series {series}",
+  "topics.sonarr.cleanupPendingDelete":
+    "{series} is no longer in Sonarr. This topic will be deleted after {date}.",
+  "topics.sonarr.cleanupPendingPause":
+    "{series} is no longer in Sonarr. This topic will be paused after {date}.",
+  "topics.sonarr.cleanupPaused":
+    "Marauder paused this topic because {series} is no longer in Sonarr. Resume it to keep it running.",
+  "topics.sonarr.cleanupKeep":
+    "To prevent this, add the series to Sonarr again, link another series or remove the link.",
   "topics.sonarrTitle.label": "Give torrents a name Sonarr can read ({series})",
   "topics.sonarrTitle.help": "Saved at once. It applies to the next download.",
   "topics.sonarrTitle.unsupported": "{client} cannot name torrents. Use qBittorrent or Deluge.",
@@ -459,6 +474,10 @@ const en: Record<string, string> = {
   "events.import_blocked": "not imported by Sonarr",
   "events.check_failed": "error",
   "events.session_expired": "session expired",
+  "events.sonarr_cleanup": "series removed from Sonarr",
+  "events.series_missing": "series no longer in Sonarr",
+  "events.series_returned": "series is back in Sonarr",
+  "events.topic_paused": "paused: series left Sonarr",
   "events.topic_reset": "topic reset",
 
   // Topic history timeline

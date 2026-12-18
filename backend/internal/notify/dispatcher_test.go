@@ -328,7 +328,7 @@ func TestSubscribed_LegacyUpdated_MatchesNewReleaseEvents(t *testing.T) {
 
 func TestSubscribed_LegacyError_MatchesErrorEvents(t *testing.T) {
 	legacy := []string{"error"}
-	for _, ev := range []string{"check.failed", "session.expired"} {
+	for _, ev := range []string{"check.failed", "session.expired", "series.missing", "series.returned", "topic.removed", "topic.paused", "cleanup.held"} {
 		if !subscribed(legacy, ev) {
 			t.Errorf("legacy 'error' should match %s", ev)
 		}

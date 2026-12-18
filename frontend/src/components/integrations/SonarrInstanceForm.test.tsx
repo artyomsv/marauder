@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -49,6 +49,9 @@ const editableInstance = {
   update_existing: false,
   default_normalize_title: false,
   import_help: false,
+  cleanup_missing: false,
+  cleanup_grace_days: 7,
+  cleanup_action: "delete" as const,
   last_seen_at: null,
   created_at: "2026-06-27T00:00:00Z",
   updated_at: "2026-06-27T00:00:00Z",
@@ -127,6 +130,38 @@ describe("SonarrInstanceForm", () => {
     expect(mockApi.updateSonarrInstance.mock.calls[0][1].default_normalize_title).toBe(true);
   });
 
+  it("shows the cleanup's days and action only when it is on, and sends them", async () => {
+    mockApi.updateSonarrInstance.mockResolvedValue({});
+    wrap(
+      <SonarrInstanceForm
+        initial={editableInstance}
+        clients={[]}
+        trackers={[]}
+        onDone={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.queryByLabelText("Grace period (days)")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText(/clean up topics/i));
+    const days = screen.getByLabelText("Grace period (days)");
+    const action = screen.getByLabelText("After the grace period");
+    expect(days).toHaveValue(7);
+    expect(action).toHaveValue("delete");
+    fireEvent.change(days, { target: { value: "14" } });
+    await userEvent.selectOptions(action, "Pause the topic");
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    await waitFor(() =>
+      expect(mockApi.updateSonarrInstance).toHaveBeenCalledWith(
+        "i1",
+        expect.objectContaining({
+          cleanup_missing: true,
+          cleanup_grace_days: 14,
+          cleanup_action: "pause",
+        }),
+      ),
+    );
+  });
+
   it("offers the selected client's categories in the category combobox", async () => {
     mockApi.getClientCategories.mockResolvedValue({
       supported: true,
@@ -167,6 +202,9 @@ describe("SonarrInstanceForm", () => {
       update_existing: false,
       default_normalize_title: false,
       import_help: false,
+      cleanup_missing: false,
+      cleanup_grace_days: 7,
+      cleanup_action: "delete" as const,
       last_seen_at: null,
       created_at: "2026-06-27T00:00:00Z",
       updated_at: "2026-06-27T00:00:00Z",

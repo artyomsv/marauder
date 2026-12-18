@@ -10,6 +10,7 @@ import { SonarrRecheck } from "./SonarrRecheck";
 import { SonarrSeriesPicker, seriesLabel, type SonarrChoice } from "./SonarrSeriesPicker";
 import { SonarrTitlePreview } from "./SonarrTitlePreview";
 import { SonarrTitleToggle } from "./SonarrTitleToggle";
+import { useSonarrCleanupText } from "./useSonarrCleanupText";
 import { useSonarrLibraries } from "./useSonarrLibraries";
 
 interface SonarrLinkSectionProps {
@@ -27,6 +28,7 @@ export function SonarrLinkSection({ topic, clientId }: SonarrLinkSectionProps) {
   const { libraries, failed, retry } = useSonarrLibraries();
   // What the server has; the topic is a snapshot from when the card opened.
   const [link, setLink] = useState<SonarrLink | null>(topic.SonarrLink ?? null);
+  const cleanup = useSonarrCleanupText(link, topic.Status);
   const [choosing, setChoosing] = useState(false);
   const [choice, setChoice] = useState<SonarrChoice | null>(null);
 
@@ -69,6 +71,11 @@ export function SonarrLinkSection({ topic, clientId }: SonarrLinkSectionProps) {
 
   return (
     <section className="space-y-3 rounded-md border border-border/60 p-3" aria-label="Sonarr">
+      {cleanup && (
+        <p role="status" className="rounded-md border border-warning/30 bg-warning/10 p-2 text-xs">
+          {cleanup} {link?.CleanupAfter && t("topics.sonarr.cleanupKeep")}
+        </p>
+      )}
       {choosing ? (
         <SonarrSeriesPicker
           libraries={libraries}

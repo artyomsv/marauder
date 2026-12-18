@@ -6,6 +6,7 @@ export const NOTIFIABLE_EVENTS = [
   "import.completed",
   "import.blocked",
   "check.failed",
+  "topic.removed",
 ] as const;
 
 export type NotifiableEvent = (typeof NOTIFIABLE_EVENTS)[number];
@@ -21,6 +22,14 @@ export const EVENT_GROUP_EVENTS: Record<NotifiableEvent, string[]> = {
   "import.completed": ["import.completed"],
   "import.blocked": ["import.blocked"],
   "check.failed": ["check.failed", "session.expired"],
+  // One box for the whole cleanup of topics whose series left Sonarr.
+  "topic.removed": [
+    "series.missing",
+    "series.returned",
+    "topic.removed",
+    "topic.paused",
+    "cleanup.held",
+  ],
 };
 
 // Flattened canonical default: every notifiable backend event. Use as the
@@ -98,6 +107,10 @@ export const EVENT_LABELS: Record<string, string> = {
   "import.blocked": "events.import_blocked",
   "check.failed": "events.check_failed",
   "session.expired": "events.session_expired",
+  "topic.removed": "events.sonarr_cleanup",
+  "series.missing": "events.series_missing",
+  "series.returned": "events.series_returned",
+  "topic.paused": "events.topic_paused",
   // legacy aliases still present on older notifier rows
   updated: "events.release_found",
   error: "events.check_failed",

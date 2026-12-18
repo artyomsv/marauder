@@ -8,6 +8,7 @@ import { QK } from "@/lib/queryKeys";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Field, CheckRow } from "@/components/integrations/SonarrFields";
+import { SonarrCleanupFields } from "@/components/integrations/SonarrCleanupFields";
 import { SonarrImportHelpField } from "@/components/integrations/SonarrImportHelpField";
 import { SonarrNormalizeTitleField } from "@/components/integrations/SonarrNormalizeTitleField";
 import { SonarrReplaceDefaultsFields } from "@/components/integrations/SonarrReplaceDefaultsFields";
@@ -42,8 +43,7 @@ interface Props {
 
 /**
  * Add/edit form for a single Sonarr instance. Rendered inline by the instance
- * list (create) or in place of a card (edit). Plain useState mirrors the
- * established pattern for this integration's form.
+ * list (create) or in place of a card (edit).
  */
 export function SonarrInstanceForm({ initial, clients, trackers, onDone, onCancel }: Props) {
   const t = useT();
@@ -219,6 +219,7 @@ export function SonarrInstanceForm({ initial, clients, trackers, onDone, onCance
         checked={form.import_help}
         onChange={(v) => update("import_help", v)}
       />
+      <SonarrCleanupFields form={form} onChange={update} />
 
       {message && (
         <div

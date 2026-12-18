@@ -58,6 +58,9 @@ type instanceView struct {
 	UpdateExisting           bool     `json:"update_existing"`
 	DefaultNormalizeTitle    bool     `json:"default_normalize_title"`
 	ImportHelp               bool     `json:"import_help"`
+	CleanupMissing           bool     `json:"cleanup_missing"`
+	CleanupGraceDays         int      `json:"cleanup_grace_days"`
+	CleanupAction            string   `json:"cleanup_action"`
 	LastSeenAt               *string  `json:"last_seen_at"`
 	CreatedAt                string   `json:"created_at"`
 	UpdatedAt                string   `json:"updated_at"`
@@ -78,6 +81,9 @@ type instanceReq struct {
 	UpdateExisting           bool     `json:"update_existing"`
 	DefaultNormalizeTitle    bool     `json:"default_normalize_title"`
 	ImportHelp               bool     `json:"import_help"`
+	CleanupMissing           bool     `json:"cleanup_missing"`
+	CleanupGraceDays         int      `json:"cleanup_grace_days"`
+	CleanupAction            string   `json:"cleanup_action"`
 }
 
 type testSonarrReq struct {
@@ -260,6 +266,19 @@ func (h *Sonarr) decodeInstance(r *http.Request) (domain.SonarrInstance, *proble
 	if req.PollIntervalSec < 0 {
 		return domain.SonarrInstance{}, problem.ErrUnprocessable("poll_interval_sec must be >= 0")
 	}
+	// An API client that does not know these fields gets the defaults.
+	if req.CleanupGraceDays == 0 {
+		req.CleanupGraceDays = domain.SonarrCleanupDefaultDays
+	}
+	if req.CleanupGraceDays < 1 || req.CleanupGraceDays > domain.SonarrCleanupMaxDays {
+		return domain.SonarrInstance{}, problem.ErrUnprocessable("cleanup_grace_days must be between 1 and 90")
+	}
+	if req.CleanupAction == "" {
+		req.CleanupAction = domain.SonarrCleanupDelete
+	}
+	if req.CleanupAction != domain.SonarrCleanupDelete && req.CleanupAction != domain.SonarrCleanupPause {
+		return domain.SonarrInstance{}, problem.ErrUnprocessable("cleanup_action must be delete or pause")
+	}
 	clientID, cerr := parseOptionalUUID(req.DefaultClientID)
 	if cerr != nil {
 		return domain.SonarrInstance{}, problem.ErrUnprocessable("default_client_id must be a UUID")
@@ -279,6 +298,9 @@ func (h *Sonarr) decodeInstance(r *http.Request) (domain.SonarrInstance, *proble
 		UpdateExisting:           req.UpdateExisting,
 		DefaultNormalizeTitle:    req.DefaultNormalizeTitle,
 		ImportHelp:               req.ImportHelp,
+		CleanupMissing:           req.CleanupMissing,
+		CleanupGraceDays:         req.CleanupGraceDays,
+		CleanupAction:            req.CleanupAction,
 	}, nil
 }
 
@@ -305,6 +327,9 @@ func toInstanceView(c *domain.SonarrInstance) instanceView {
 		UpdateExisting:           c.UpdateExisting,
 		DefaultNormalizeTitle:    c.DefaultNormalizeTitle,
 		ImportHelp:               c.ImportHelp,
+		CleanupMissing:           c.CleanupMissing,
+		CleanupGraceDays:         c.CleanupGraceDays,
+		CleanupAction:            c.CleanupAction,
 		CreatedAt:                c.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:                c.UpdatedAt.UTC().Format(time.RFC3339),
 	}

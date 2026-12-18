@@ -29,13 +29,21 @@ func NewSonarrLinks(pool *pgxpool.Pool) *SonarrLinks {
 
 const sonarrLinkCols = `l.topic_id, l.instance_id, l.series_id, l.tvdb_id, l.series_title,
        l.series_year, l.series_type, l.grabbed_title, l.grabbed_download_id,
-       l.normalize_title, l.validated_at`
+       l.normalize_title, l.validated_at, l.missing_handled_at,
+       (SELECT l.missing_since + make_interval(days => i.cleanup_grace_days) ` + cleanupPending + `),
+       COALESCE((SELECT i.cleanup_action ` + cleanupPending + `), '')`
+
+// cleanupPending selects the instance of a link whose topic the cleanup is
+// going to act on, and nothing for any other link.
+const cleanupPending = `FROM sonarr_instances i
+        WHERE i.id = l.instance_id AND i.enabled AND i.cleanup_missing
+          AND l.missing_since IS NOT NULL AND l.missing_handled_at IS NULL`
 
 func scanSonarrLink(row rowScanner) (*domain.SonarrLink, error) {
 	var l domain.SonarrLink
 	if err := row.Scan(&l.TopicID, &l.InstanceID, &l.Series.ID, &l.Series.TVDBID, &l.Series.Title,
 		&l.Series.Year, &l.Series.Type, &l.GrabbedTitle, &l.GrabbedDownloadID,
-		&l.NormalizeTitle, &l.ValidatedAt); err != nil {
+		&l.NormalizeTitle, &l.ValidatedAt, &l.MissingHandledAt, &l.CleanupAfter, &l.CleanupAction); err != nil {
 		return nil, err
 	}
 	return &l, nil
@@ -73,7 +81,8 @@ ON CONFLICT (topic_id) DO UPDATE
 SET instance_id = EXCLUDED.instance_id, series_id = EXCLUDED.series_id, tvdb_id = EXCLUDED.tvdb_id,
     series_title = EXCLUDED.series_title, series_year = EXCLUDED.series_year, series_type = EXCLUDED.series_type,
     normalize_title = EXCLUDED.normalize_title, grabbed_title = '', grabbed_download_id = '',
-    detached = false, validated_at = now(), updated_at = now()`,
+    detached = false, missing_since = NULL, missing_handled_at = NULL,
+    validated_at = now(), updated_at = now()`,
 		l.TopicID, userID, l.InstanceID, l.Series.ID, l.Series.TVDBID, l.Series.Title, l.Series.Year,
 		l.Series.Type, l.NormalizeTitle)
 	if err != nil {
@@ -89,7 +98,8 @@ SET instance_id = EXCLUDED.instance_id, series_id = EXCLUDED.series_id, tvdb_id 
 // the user has no such topic or the topic has no link.
 func (r *SonarrLinks) Detach(ctx context.Context, topicID, userID uuid.UUID) error {
 	ct, err := r.pool.Exec(ctx, `
-UPDATE topic_sonarr_links l SET detached = true, instance_id = NULL, updated_at = now()
+UPDATE topic_sonarr_links l SET detached = true, instance_id = NULL,
+    missing_since = NULL, missing_handled_at = NULL, updated_at = now()
 FROM topics t
 WHERE l.topic_id = $1 AND NOT l.detached AND t.id = l.topic_id AND t.user_id = $2`, topicID, userID)
 	if err != nil {

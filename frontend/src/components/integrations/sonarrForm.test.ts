@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { ApiError, type SonarrInstance } from "@/lib/api";
-import { fromInstance, toBody, instanceToBody, errText } from "./sonarrForm";
+import { EMPTY_FORM, fromInstance, toBody, instanceToBody, errText } from "./sonarrForm";
 
 const instance: SonarrInstance = {
   id: "i1",
@@ -19,6 +19,9 @@ const instance: SonarrInstance = {
   update_existing: true,
   default_normalize_title: true,
   import_help: true,
+  cleanup_missing: true,
+  cleanup_grace_days: 7,
+  cleanup_action: "delete" as const,
   last_seen_at: "2026-06-27T00:00:00Z",
   created_at: "2026-06-27T00:00:00Z",
   updated_at: "2026-06-27T00:00:00Z",
@@ -54,6 +57,23 @@ describe("sonarrForm helpers", () => {
     const apiErr = new ApiError({ title: "Bad", detail: "name is required", status: 422 });
     expect(errText(apiErr)).toBe("name is required");
     expect(errText("boom")).toBe("boom");
+  });
+});
+
+describe("cleanup settings", () => {
+  it("survive the form and the card's enable toggle", () => {
+    const expected = { cleanup_missing: true, cleanup_grace_days: 30, cleanup_action: "pause" as const };
+    const source = { ...instance, ...expected };
+    expect(toBody(fromInstance(source))).toMatchObject(expected);
+    expect(instanceToBody(source)).toMatchObject(expected);
+  });
+
+  it("start switched off, with 7 days and delete", () => {
+    expect(toBody(EMPTY_FORM)).toMatchObject({
+      cleanup_missing: false,
+      cleanup_grace_days: 7,
+      cleanup_action: "delete",
+    });
   });
 });
 

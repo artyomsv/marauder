@@ -1,26 +1,30 @@
-import { Tv } from "lucide-react";
+import { Clock, Tv } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { useT } from "@/i18n";
 import type { Topic } from "@/lib/api";
+import { useSonarrCleanupText } from "./useSonarrCleanupText";
 
 /**
  * Shows a "Sonarr" badge for topics auto-imported by the Sonarr integration
  * (marked with extra.source === "sonarr") and for topics linked to a Sonarr
- * series, whose title it then carries. Renders nothing for other topics.
+ * series, whose title it then carries. It warns when that series left Sonarr
+ * and the topic is going to be cleaned up. Renders nothing for other topics.
  * Mirrors ClientBadge / NotifierBadge.
  */
 export function SonarrBadge({ topic }: { topic: Topic }) {
   const t = useT();
   const series = topic.SonarrLink?.Series;
+  const cleanup = useSonarrCleanupText(topic.SonarrLink, topic.Status);
+  const Icon = cleanup ? Clock : Tv;
   if (topic.Extra?.source !== "sonarr" && !series) return null;
   return (
     <Badge
-      variant="secondary"
+      variant={cleanup ? "warning" : "secondary"}
       className="max-w-64 shrink-0 gap-1 font-normal"
-      title={series ? t("topics.sonarr.linked", { series: series.Title }) : undefined}
+      title={cleanup ?? (series ? t("topics.sonarr.linked", { series: series.Title }) : undefined)}
     >
-      <Tv className="size-3 shrink-0" />
+      <Icon className="size-3 shrink-0" />
       <span className="truncate">{series ? `Sonarr: ${series.Title}` : "Sonarr"}</span>
     </Badge>
   );

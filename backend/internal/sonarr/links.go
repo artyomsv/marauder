@@ -169,7 +169,7 @@ func (p *Poller) maintainLinks(ctx context.Context, enabled, answered []domain.S
 
 // revalidateLinks looks up the series of links not checked for linkMaxAge. A
 // series that is gone keeps its link: it may be added again, and the TVDB id
-// finds it then.
+// finds it then. Cleaning up its topic is the Cleaner's job.
 func (p *Poller) revalidateLinks(ctx context.Context, inst domain.SonarrInstance, client *Client, stopAt time.Time) {
 	stale, err := p.links.ListStale(ctx, inst.ID, time.Now().Add(-linkMaxAge), linkBatch)
 	if err != nil {
@@ -189,9 +189,14 @@ func (p *Poller) revalidateLinks(ctx context.Context, inst domain.SonarrInstance
 			p.refreshLink(ctx, link, series)
 			continue
 		}
+		// Returned but unusable is not the same as gone.
+		msg, outcome := "linked series is no longer in sonarr", "missing_series"
+		if found != nil {
+			msg, outcome = "sonarr returned the linked series without the fields that identify it", "invalid_series"
+		}
 		p.log.Warn().Str("topic_id", link.TopicID.String()).Str("series", link.Series.Title).
-			Str("instance", inst.Name).Msg("linked series is no longer in sonarr")
-		metrics.SonarrLinksTotal.WithLabelValues("missing_series").Inc()
+			Str("instance", inst.Name).Msg(msg)
+		metrics.SonarrLinksTotal.WithLabelValues(outcome).Inc()
 		if err := p.links.MarkValidated(ctx, link.TopicID); err != nil {
 			p.log.Warn().Err(err).Msg("mark sonarr link validated failed")
 		}

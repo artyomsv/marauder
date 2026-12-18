@@ -204,6 +204,54 @@ when it is on.
 
 The metric `marauder_sonarr_import_help_total{result}` counts the attempts.
 
+### When a series leaves Sonarr
+
+When you remove a series from Sonarr, its topic in Marauder keeps running. Turn
+on **Clean up topics when their series leaves Sonarr** on the instance
+(`cleanup_missing`, off by default) and Marauder cleans up after you:
+
+1. About once an hour it compares the series in Sonarr with the series your
+   topics are linked to. A missing one starts the **grace period**
+   (`cleanup_grace_days`, 1 to 90 days, 7 by default). You get a message, and the
+   Sonarr badge of the topic shows the date.
+2. After the grace period it asks Sonarr for that series once more. If the
+   series is still gone, it **deletes** the topic, or **pauses** it
+   (`cleanup_action`), and tells you. The message of a deleted topic has its
+   tracker link, so you can add it again.
+
+This applies to **every topic linked to a series of the instance**, also to
+those you linked by hand. Topics without a link are never touched.
+
+**To keep a topic**, do one of these before the date: add the series to Sonarr
+again, link the topic to another series, or remove the link. A paused topic that
+you resume keeps running. It is not paused again for the same absence. If the
+series comes back later, resume the paused topic yourself.
+
+**Torrents and files stay.** Only the topic and its history in Marauder go. A
+download that is still running finishes in the client.
+
+Marauder changes nothing when it is not sure:
+
+- Sonarr does not answer, or answers with an error.
+- Sonarr answers with an **empty library**.
+- **5 or more** linked series are missing at once, and that is more than half of
+  them.
+
+The last two look like a new or another Sonarr behind the same address. You get
+one message. If you removed these series yourself, delete their topics or remove
+their links by hand.
+
+The grace period starts again when you turn the cleanup or the instance off and
+on, or change its URL or API key. A new number of days or another action applies
+at once, also to topics that already wait.
+
+The messages go to notifiers with the box **series removed from Sonarr**.
+Notifiers that already reported errors get it with the update. The metrics are
+`marauder_sonarr_cleanup_sweeps_total{result}` and
+`marauder_sonarr_cleanup_links_total{outcome}`.
+
+### Safety of the poll
+
 The poll is deliberately conservative:
 
 - **Go-forward on first enable** — enabling the integration stamps the cursor
@@ -246,6 +294,9 @@ Each instance has these fields:
 | **Default client / category / download dir** | Applied to every topic this instance auto-creates. Point these at the **same** qBittorrent + category this Sonarr imports from (e.g. `tv-sonarr`) so Sonarr keeps importing Marauder's future downloads. |
 | **Replace previous version by default** | `default_replace_on_update`: **Use global default** (`null`), **On**, or **Off** for newly created topics. |
 | **Delete the old files by default** | `default_replace_delete_data`: independently inherits the global default (`null`) or overrides it with **On** / **Off**. Disabled in the form when the effective replace setting is known to be off; stays selectable if the global default cannot be read. Both values are shown on the instance card. |
+| **Clean up topics when their series leaves Sonarr** | `cleanup_missing`: see [When a series leaves Sonarr](#when-a-series-leaves-sonarr). Off by default. |
+| **Grace period (days)** | `cleanup_grace_days`: how long a series must be gone, 1 to 90. Default 7. |
+| **After the grace period** | `cleanup_action`: `delete` (default) or `pause` the topic. |
 
 The two replace defaults apply only at topic creation: each instance override
 wins over **Settings → Topic defaults**, with built-in replace **off** / delete

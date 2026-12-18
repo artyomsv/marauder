@@ -451,15 +451,12 @@ func mergeSonarrTopicExtra(existing map[string]any, rec HistoryRecord) (map[stri
 // resolveOwner returns the instance's configured owner, falling back to the
 // first admin.
 func (p *Poller) resolveOwner(ctx context.Context, inst domain.SonarrInstance) (uuid.UUID, bool) {
-	if inst.OwnerUserID != nil {
-		return *inst.OwnerUserID, true
-	}
-	admin, err := p.admin.GetInitialAdmin(ctx)
+	owner, err := instanceOwner(ctx, p.admin, inst)
 	if err != nil {
 		p.log.Warn().Err(err).Msg("no owner configured and no admin found; skipping poll")
 		return uuid.Nil, false
 	}
-	return admin.ID, true
+	return owner, true
 }
 
 func needsRealign(t *domain.Topic, inst domain.SonarrInstance) bool {

@@ -311,6 +311,11 @@ func run() error {
 	// progress watcher marks them, so without it there is nothing to ask about.
 	go sonarr.NewImportWatcher(logger, master, sonarrInstancesRepo, deliveriesRepo, bus, cfg.PublicBaseURL).Start(rootCtx)
 
+	// Topics whose series left Sonarr (artyomsv/marauder#297). It does nothing
+	// until an admin turns it on for an instance.
+	go sonarr.NewCleaner(logger, master, sonarrInstancesRepo, users, sonarrLinksRepo, bus, auditLogger,
+		cfg.PublicBaseURL, cfg.TrackerHTTPTimeout).Start(rootCtx)
+
 	// HTTP server
 	router := api.NewRouter(api.Deps{
 		Cfg:             cfg,

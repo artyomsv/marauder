@@ -18,6 +18,7 @@ function expandStored(value: string[]): Set<string> {
     } else if (v === "error") {
       set.add("check.failed");
       set.add("session.expired");
+      for (const e of EVENT_GROUP_EVENTS["topic.removed"]) set.add(e);
     } else {
       set.add(v);
     }

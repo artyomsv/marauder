@@ -3,6 +3,7 @@ import { render, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { EventStreamProvider } from "@/components/EventStreamProvider";
+import { QK } from "@/lib/queryKeys";
 import { useSseStatus } from "@/lib/sse-status";
 
 vi.mock("@/lib/api", () => ({
@@ -43,8 +44,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function wrap() {
-  const qc = new QueryClient();
+function wrap(qc = new QueryClient()) {
   return render(
     <QueryClientProvider client={qc}>
       <EventStreamProvider>
@@ -80,6 +80,19 @@ describe("EventStreamProvider", () => {
     // Advance past the backoff (2000ms) and flush async work
     await vi.advanceTimersByTimeAsync(3000);
     await waitFor(() => expect(MockEventSource.instances.length).toBe(2));
+  });
+
+  it("refetches the topics after a reconnect, not on the first connect", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    wrap(qc);
+    await vi.runAllTimersAsync();
+    await waitFor(() => expect(useSseStatus.getState().connected).toBe(true));
+    expect(spy).not.toHaveBeenCalled();
+    await act(() => { MockEventSource.instances[0].triggerError(); });
+    await vi.advanceTimersByTimeAsync(3000);
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: QK.topics }));
   });
 
   it("carries lastEventId forward in the reconnect URL", async () => {

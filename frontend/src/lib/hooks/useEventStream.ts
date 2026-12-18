@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { api, API_BASE } from "@/lib/api";
 import { applyEvent, type WireEvent } from "@/lib/events-stream";
+import { QK } from "@/lib/queryKeys";
 import { useSseStatus } from "@/lib/sse-status";
 import { useCheckStatus } from "@/lib/check-status";
 
@@ -20,6 +21,7 @@ export function useEventStream(): void {
     let es: EventSource | null = null;
     let backoff = BACKOFF_START;
     let lastEventId = "";
+    let openedBefore = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const scheduleReconnect = () => {
@@ -44,6 +46,10 @@ export function useEventStream(): void {
       es.onopen = () => {
         backoff = BACKOFF_START;
         useSseStatus.getState().setConnected(true);
+        // Events without an id are not replayed. Without this, a topic removed
+        // during the gap would stay in the list.
+        if (openedBefore) void qc.invalidateQueries({ queryKey: QK.topics });
+        openedBefore = true;
       };
       es.onmessage = (e) => {
         if (e.lastEventId) lastEventId = e.lastEventId;

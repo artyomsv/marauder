@@ -75,6 +75,14 @@ describe("SonarrLinkSection", () => {
     expect(screen.queryByRole("region", { name: "Sonarr" })).not.toBeInTheDocument();
   });
 
+  it("warns about the cleanup until the link is removed", async () => {
+    mockApi.removeTopicSonarr.mockResolvedValue(undefined);
+    show({ ...LINK, CleanupAfter: "1970-01-08T12:00:00Z", CleanupAction: "delete" });
+    expect(screen.getByText(/will be deleted after .*remove the link/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remove the link" }));
+    await waitFor(() => expect(screen.queryByText(/will be deleted after/)).not.toBeInTheDocument());
+  });
+
   it("links a topic added by hand after showing the preview", async () => {
     mockApi.updateTopicSonarr.mockResolvedValue(undefined);
     show(null);

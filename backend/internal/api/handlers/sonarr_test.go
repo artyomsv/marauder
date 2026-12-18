@@ -77,6 +77,50 @@ func TestSonarr_ReplaceDefaultOverridesRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSonarr_CleanupSettings(t *testing.T) {
+	cases := map[string]struct {
+		fields string
+		status int
+		on     bool
+		days   int
+		action string
+	}{
+		"defaults":       {"", http.StatusCreated, false, 7, "delete"},
+		"all set":        {`,"cleanup_missing":true,"cleanup_grace_days":90,"cleanup_action":"pause"`, http.StatusCreated, true, 90, "pause"},
+		"too many days":  {`,"cleanup_grace_days":91`, http.StatusUnprocessableEntity, false, 0, ""},
+		"negative days":  {`,"cleanup_grace_days":-1`, http.StatusUnprocessableEntity, false, 0, ""},
+		"unknown action": {`,"cleanup_action":"TEST"`, http.StatusUnprocessableEntity, false, 0, ""},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			store := &fakeSonarrInstances{}
+			h := &Sonarr{Instances: store, BaseURL: "http://t", Timeout: time.Second}
+			body := `{"name":"TEST-instance","sonarr_url":"http://s:8989"` + tc.fields + `}`
+			w := httptest.NewRecorder()
+			h.Create(w, adminCtx(httptest.NewRequest(http.MethodPost, "/system/sonarr/instances", strings.NewReader(body)), uuid.New()))
+			if w.Code != tc.status {
+				t.Fatalf("status = %d, want %d: %s", w.Code, tc.status, w.Body.String())
+			}
+			if tc.status != http.StatusCreated {
+				if store.created != nil {
+					t.Error("a refused instance was stored")
+				}
+				return
+			}
+			if c := store.created; c.CleanupMissing != tc.on || c.CleanupGraceDays != tc.days || c.CleanupAction != tc.action {
+				t.Errorf("stored %v, %d, %q", c.CleanupMissing, c.CleanupGraceDays, c.CleanupAction)
+			}
+			var view instanceView
+			if err := json.Unmarshal(w.Body.Bytes(), &view); err != nil {
+				t.Fatal(err)
+			}
+			if view.CleanupMissing != tc.on || view.CleanupGraceDays != tc.days || view.CleanupAction != tc.action {
+				t.Errorf("view = %+v", view)
+			}
+		})
+	}
+}
+
 func (f *fakeSonarrInstances) List(context.Context, *crypto.MasterKey) ([]domain.SonarrInstance, error) {
 	return f.list, nil
 }

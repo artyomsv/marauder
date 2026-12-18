@@ -121,7 +121,7 @@ func (d *Dispatcher) sendOne(ctx context.Context, n *domain.Notifier, event stri
 // intentionally broad — new releases, client submissions, and completions.
 var legacyAliases = map[string][]string{
 	"updated": {"release.found", "download.submitted", "download.completed"},
-	"error":   {"check.failed", "session.expired"},
+	"error":   {"check.failed", "session.expired", "series.missing", "series.returned", "topic.removed", "topic.paused", "cleanup.held"},
 }
 
 // subscribed reports whether a notifier with the given event subscription

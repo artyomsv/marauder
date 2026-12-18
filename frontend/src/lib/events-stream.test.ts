@@ -51,6 +51,27 @@ describe("applyEvent", () => {
     expect(spy.mock.calls).toEqual([[{ queryKey: QK.topicStatus("t1") }]]);
   });
 
+  it.each(["series.missing", "series.returned", "topic.paused"])("refetches the list and history on %s", (type) => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    applyEvent(qc, { id: 4, type, topic_id: "t1" });
+    expect(spy).toHaveBeenCalledWith({ queryKey: QK.topics });
+    expect(spy).toHaveBeenCalledWith({ queryKey: QK.topicEvents("t1") });
+  });
+
+  it("drops what it knows about a removed topic and refetches the list", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(QK.topicStatus("t1"), {});
+    qc.setQueryData(QK.topicEvents("t1"), []);
+    useCheckStatus.getState().setFailed("t1", "TEST");
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    applyEvent(qc, { id: 0, type: "topic.removed", topic_id: "t1" });
+    expect(qc.getQueryData(QK.topicStatus("t1"))).toBeUndefined();
+    expect(qc.getQueryData(QK.topicEvents("t1"))).toBeUndefined();
+    expect(useCheckStatus.getState().byTopic["t1"]).toBeUndefined();
+    expect(spy.mock.calls).toEqual([[{ queryKey: QK.topics }]]);
+  });
+
   it("refetches topic status on download.completed (no infohash to patch)", () => {
     const qc = new QueryClient();
     const spy = vi.spyOn(qc, "invalidateQueries");

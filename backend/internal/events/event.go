@@ -25,6 +25,14 @@ const (
 	ImportUpdated  Type = "import.updated"
 	CheckFailed    Type = "check.failed"
 	SessionExpired Type = "session.expired"
+	// Cleanup of topics whose series left Sonarr (artyomsv/marauder#297).
+	SeriesMissing  Type = "series.missing"
+	SeriesReturned Type = "series.returned"
+	TopicPaused    Type = "topic.paused"
+	// TopicRemoved is sent after the topic is gone, so it has no history row:
+	// the row would need the topic.
+	TopicRemoved Type = "topic.removed"
+	CleanupHeld  Type = "cleanup.held"
 )
 
 // Policy describes the routing for one event type.
@@ -49,6 +57,11 @@ var policies = map[Type]Policy{
 	ImportUpdated:     {Persist: false, Notifiable: false, SSE: true},
 	CheckFailed:       {Persist: true, Notifiable: true, SSE: true},
 	SessionExpired:    {Persist: true, Notifiable: true, SSE: true},
+	SeriesMissing:     {Persist: true, Notifiable: true, SSE: true},
+	SeriesReturned:    {Persist: true, Notifiable: true, SSE: true},
+	TopicPaused:       {Persist: true, Notifiable: true, SSE: true},
+	TopicRemoved:      {Persist: false, Notifiable: true, SSE: true},
+	CleanupHeld:       {Persist: false, Notifiable: true, SSE: true},
 }
 
 // PolicyFor returns the routing policy for t. An unknown type is inert

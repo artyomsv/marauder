@@ -199,6 +199,13 @@ const ru: Record<string, string> = {
   "settings.sonarr.importHelp": "Помогать с заблокированным импортом",
   "settings.sonarr.importHelpHint":
     "Если этот Sonarr заблокировал загрузку связанной темы, Marauder сообщает ему, какой серией является каждый файл, и просит импортировать их. Только для файлов с ясными номерами серий и только если Sonarr не возражает.",
+  "settings.sonarr.cleanup": "Очищать темы, когда сериал удалён из Sonarr",
+  "settings.sonarr.cleanupHint":
+    "Действует для всех тем, связанных с сериалами этого экземпляра. Marauder ждёт указанный срок, затем удаляет тему или ставит её на паузу. Торренты и файлы остаются.",
+  "settings.sonarr.cleanupDays": "Срок ожидания (дни)",
+  "settings.sonarr.cleanupAction": "После срока ожидания",
+  "settings.sonarr.cleanupActionDelete": "Удалить тему",
+  "settings.sonarr.cleanupActionPause": "Поставить тему на паузу",
   "settings.sonarr.lastSeen": "Последний опрос",
   "settings.sonarr.test": "Проверить подключение",
   "settings.sonarr.testing": "Проверка…",
@@ -378,6 +385,14 @@ const ru: Record<string, string> = {
 
   // Имя папки в клиенте (issue #225)
   "topics.sonarr.linked": "Связано с сериалом {series} в Sonarr",
+  "topics.sonarr.cleanupPendingDelete":
+    "Сериала {series} больше нет в Sonarr. Тема будет удалена после {date}.",
+  "topics.sonarr.cleanupPendingPause":
+    "Сериала {series} больше нет в Sonarr. Тема будет поставлена на паузу после {date}.",
+  "topics.sonarr.cleanupPaused":
+    "Marauder поставил тему на паузу: сериала {series} больше нет в Sonarr. Возобновите её, чтобы она работала дальше.",
+  "topics.sonarr.cleanupKeep":
+    "Чтобы этого не произошло, верните сериал в Sonarr, свяжите тему с другим сериалом или удалите связь.",
   "topics.sonarrTitle.label": "Давать торрентам имя, понятное Sonarr ({series})",
   "topics.sonarrTitle.help": "Сохраняется сразу. Действует со следующей загрузки.",
   "topics.sonarrTitle.unsupported": "{client} не умеет задавать имя торрента. Используйте qBittorrent или Deluge.",
@@ -456,6 +471,10 @@ const ru: Record<string, string> = {
   "events.import_blocked": "не импортировано в Sonarr",
   "events.check_failed": "ошибка",
   "events.session_expired": "сессия истекла",
+  "events.sonarr_cleanup": "сериал удалён из Sonarr",
+  "events.series_missing": "сериала больше нет в Sonarr",
+  "events.series_returned": "сериал снова в Sonarr",
+  "events.topic_paused": "пауза: сериал удалён из Sonarr",
   "events.topic_reset": "тема сброшена",
 
   // Topic history timeline

@@ -52,7 +52,7 @@ func TestSonarrInstances_ReplaceDefaultsRoundTripAndPlaceholders(t *testing.T) {
 				if !strings.Contains(fp.queryRowSQL, "update_existing, owner_user_id, default_replace_on_update, default_replace_delete_data") {
 					t.Errorf("create columns = %s", fp.queryRowSQL)
 				}
-				if key != "" && !strings.Contains(fp.queryRowSQL, "$13, $14, $15, $16)") {
+				if key != "" && !strings.Contains(fp.queryRowSQL, "$17, $18, $19)") {
 					t.Errorf("create key placeholders = %s", fp.queryRowSQL)
 				}
 				got, err = r.Update(context.Background(), master, id, input)
@@ -65,21 +65,21 @@ func TestSonarrInstances_ReplaceDefaultsRoundTripAndPlaceholders(t *testing.T) {
 				if fp.queryRowArgs[9] != replace || fp.queryRowArgs[10] != deleteData {
 					t.Errorf("update defaults args = %v", fp.queryRowArgs)
 				}
-				for _, clause := range []string{"default_replace_on_update = $10", "default_replace_delete_data = $11", "RETURNING " + sonarrCols} {
+				for _, clause := range []string{"default_replace_on_update = $10", "default_replace_delete_data = $11", "SELECT " + sonarrCols + " FROM upd"} {
 					if !strings.Contains(fp.queryRowSQL, clause) {
 						t.Errorf("update missing %q: %s", clause, fp.queryRowSQL)
 					}
 				}
 				if key == "" {
-					if len(fp.queryRowArgs) != 14 || fp.queryRowArgs[13] != id || !strings.Contains(fp.queryRowSQL, "WHERE id = $14") {
+					if len(fp.queryRowArgs) != 17 || fp.queryRowArgs[16] != id || !strings.Contains(fp.queryRowSQL, "WHERE id = $17") {
 						t.Errorf("no-key update placeholders: %s, %v", fp.queryRowSQL, fp.queryRowArgs)
 					}
 				} else {
-					if len(fp.queryRowArgs) != 16 || fp.queryRowArgs[15] != id || !strings.Contains(fp.queryRowSQL, "api_key_enc = $14, api_key_nonce = $15 WHERE id = $16") {
+					if len(fp.queryRowArgs) != 19 || fp.queryRowArgs[16] != id || !strings.Contains(fp.queryRowSQL, "api_key_enc = $18, api_key_nonce = $19") {
 						t.Fatalf("key update placeholders: %s, %v", fp.queryRowSQL, fp.queryRowArgs)
 					}
-					enc, encOK := fp.queryRowArgs[13].([]byte)
-					nonce, nonceOK := fp.queryRowArgs[14].([]byte)
+					enc, encOK := fp.queryRowArgs[17].([]byte)
+					nonce, nonceOK := fp.queryRowArgs[18].([]byte)
 					if !encOK || !nonceOK {
 						t.Fatal("missing encrypted key arguments")
 					}
@@ -150,11 +150,12 @@ func (p *fakeSonarrPool) QueryRow(_ context.Context, sql string, args ...any) pg
 	return fakeSonarrRow{vals: p.row, scanErr: p.queryRowErr}
 }
 
-// fullRow builds the 19-column RETURNING/SELECT row used by scanInstance.
+// fullRow builds the RETURNING/SELECT row used by scanInstance.
 func fullRow(id uuid.UUID, name string, enabled bool, url string, enc, nonce []byte) []any {
 	return []any{
 		id, name, enabled, url, enc, nonce,
 		900, []string{"rutracker"}, (*uuid.UUID)(nil), "", "", (*bool)(nil), (*bool)(nil), false, true, true,
+		true, 7, domain.SonarrCleanupDelete,
 		(*uuid.UUID)(nil), (*time.Time)(nil), time.Now(), time.Now(),
 	}
 }
@@ -171,12 +172,12 @@ func TestSonarrInstances_Create_EncryptsKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	// enc + nonce appended as args 15 and 16.
-	if len(fp.queryRowArgs) != 16 {
-		t.Fatalf("want 16 queryRow args, got %d", len(fp.queryRowArgs))
+	// enc + nonce appended as args 18 and 19.
+	if len(fp.queryRowArgs) != 19 {
+		t.Fatalf("want 19 queryRow args, got %d", len(fp.queryRowArgs))
 	}
-	enc, _ := fp.queryRowArgs[14].([]byte)
-	nonce, _ := fp.queryRowArgs[15].([]byte)
+	enc, _ := fp.queryRowArgs[17].([]byte)
+	nonce, _ := fp.queryRowArgs[18].([]byte)
 	if len(enc) == 0 || string(enc) == "super-secret" {
 		t.Fatalf("api key not encrypted at rest")
 	}
@@ -216,8 +217,8 @@ func TestSonarrInstances_Update_EmptyKeyPreservesExisting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("update: %v", err)
 	}
-	// 13 SET args + id (no enc/nonce) = 14.
-	if len(fp.queryRowArgs) != 14 {
+	// 16 SET args + id (no enc/nonce) = 17.
+	if len(fp.queryRowArgs) != 17 {
 		t.Errorf("empty key must not write enc/nonce; got %d args", len(fp.queryRowArgs))
 	}
 }
