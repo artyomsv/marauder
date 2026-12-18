@@ -89,13 +89,18 @@ describe("SonarrLinkSection", () => {
   it("keeps the cleanup notice up to date while the card is open", async () => {
     const refetched = show(LINK);
     const missing = { ...LINK, CleanupAfter: "1970-01-08T12:00:00Z", CleanupAction: "pause" as const };
-    expect(screen.queryByText(/will be paused after/)).not.toBeInTheDocument();
+    const gone = () =>
+      waitFor(() => expect(screen.queryByText(/will be paused after/)).not.toBeInTheDocument());
+    await gone();
     await refetched({ SonarrLink: missing });
-    expect(screen.getByText(/will be paused after/)).toBeInTheDocument();
-    await refetched({ SonarrLink: LINK });
-    expect(screen.queryByText(/will be paused after/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/will be paused after/)).toBeInTheDocument();
+    // The list names another series than the card: its date is not about this one.
     await refetched({ SonarrLink: { ...missing, Series: { ...LINK.Series, TVDBID: 900 } } });
-    expect(screen.queryByText(/will be paused after/)).not.toBeInTheDocument();
+    await gone();
+    await refetched({ SonarrLink: missing });
+    expect(await screen.findByText(/will be paused after/)).toBeInTheDocument();
+    await refetched({ SonarrLink: LINK });
+    await gone();
   });
 
   it("links a topic added by hand after showing the preview", async () => {
