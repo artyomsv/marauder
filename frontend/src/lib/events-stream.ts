@@ -19,7 +19,7 @@ export interface WireEvent {
 const PERSISTED = new Set([
   "topic.added", "topic.reset", "release.found", "download.submitted",
   "download.completed", "import.completed", "import.blocked", "check.failed",
-  "session.expired",
+  "session.expired", "series.missing", "series.returned", "topic.paused",
 ]);
 
 // applyEvent routes one live event into the React Query cache / check store.
@@ -79,6 +79,17 @@ export function applyEvent(qc: QueryClient, ev: WireEvent): void {
       if (topicId) qc.invalidateQueries({ queryKey: QK.topicStatus(topicId) });
       qc.invalidateQueries({ queryKey: QK.topics });
       return;
+    case "topic.removed":
+      if (topicId) {
+        useCheckStatus.getState().clear(topicId);
+        qc.removeQueries({ queryKey: QK.topicStatus(topicId) });
+        qc.removeQueries({ queryKey: QK.topicEvents(topicId) });
+      }
+      qc.invalidateQueries({ queryKey: QK.topics });
+      return;
+    case "series.missing":
+    case "series.returned":
+    case "topic.paused":
     case "topic.added":
       qc.invalidateQueries({ queryKey: QK.topics });
       return;

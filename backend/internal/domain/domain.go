@@ -403,12 +403,27 @@ type SonarrInstance struct {
 	DefaultNormalizeTitle bool
 	// ImportHelp lets Marauder assign the episodes of a blocked download of a
 	// linked topic and ask this instance to import it.
-	ImportHelp  bool
-	OwnerUserID *uuid.UUID
-	LastSeenAt  *time.Time // history-poll cursor
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ImportHelp bool
+	// CleanupMissing lets Marauder clean up topics whose linked series has been
+	// gone from this instance for CleanupGraceDays.
+	CleanupMissing   bool
+	CleanupGraceDays int
+	// CleanupAction is SonarrCleanupDelete or SonarrCleanupPause.
+	CleanupAction string
+	OwnerUserID   *uuid.UUID
+	LastSeenAt    *time.Time // history-poll cursor
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
+
+// What the cleanup does with a topic whose series left Sonarr, and the limits of
+// its grace period in days.
+const (
+	SonarrCleanupDelete      = "delete"
+	SonarrCleanupPause       = "pause"
+	SonarrCleanupDefaultDays = 7
+	SonarrCleanupMaxDays     = 90
+)
 
 // SonarrSeries is a series as one Sonarr instance knows it. ID is local to the
 // instance and changes when the series is deleted and added again; TVDBID is
@@ -435,4 +450,11 @@ type SonarrLink struct {
 	NormalizeTitle bool
 	// ValidatedAt is when the series was last looked up in Sonarr.
 	ValidatedAt time.Time
+	// MissingHandledAt is when the cleanup paused the topic because the series
+	// left Sonarr; nil once the series is back.
+	MissingHandledAt *time.Time
+	// CleanupAfter is when the cleanup will run CleanupAction on the topic. Nil
+	// and "" while the series is present or the cleanup is off.
+	CleanupAfter  *time.Time
+	CleanupAction string
 }

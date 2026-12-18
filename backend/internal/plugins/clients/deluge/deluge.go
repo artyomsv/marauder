@@ -130,7 +130,17 @@ func (p *plugin) Add(ctx context.Context, rawConfig []byte, payload *domain.Payl
 	default:
 		return errors.New("empty payload")
 	}
+	if isAlreadyAdded(err) {
+		return nil // the torrent is where it should be, so the delivery is done
+	}
 	return err
+}
+
+// isAlreadyAdded reports whether Deluge refused an add because it already has
+// the torrent. Deluge 2.2.0 answers "Torrent already in session (<hash>)" for a
+// file and for a magnet. This happens when a topic is deleted and added again.
+func isAlreadyAdded(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "already in session")
 }
 
 // Remove implements registry.WithRemoval. Deluge keys torrents by their

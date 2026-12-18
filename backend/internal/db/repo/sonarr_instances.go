@@ -22,6 +22,7 @@ type sonarrInstancesPool interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // SonarrInstances is the repository for the sonarr_instances table — one row per
@@ -41,7 +42,8 @@ func NewSonarrInstances(pool *pgxpool.Pool) *SonarrInstances {
 const sonarrCols = `id, name, enabled, COALESCE(url,''), api_key_enc, api_key_nonce,
        poll_interval_sec, allowed_trackers, default_client_id, default_category,
        default_download_dir, default_replace_on_update, default_replace_delete_data,
-       update_existing, default_normalize_title, import_help, owner_user_id, last_seen_at,
+       update_existing, default_normalize_title, import_help,
+       cleanup_missing, cleanup_grace_days, cleanup_action, owner_user_id, last_seen_at,
        created_at, updated_at`
 
 // scanInstance decodes one row (pgx.Row or pgx.Rows) into a SonarrInstance,
@@ -54,7 +56,7 @@ func scanInstance(row rowScanner, master *crypto.MasterKey) (domain.SonarrInstan
 		&inst.PollIntervalSec, &inst.AllowedTrackers, &inst.DefaultClientID,
 		&inst.DefaultCategory, &inst.DefaultDownloadDir,
 		&inst.DefaultReplaceOnUpdate, &inst.DefaultReplaceDeleteData, &inst.UpdateExisting, &inst.DefaultNormalizeTitle,
-		&inst.ImportHelp,
+		&inst.ImportHelp, &inst.CleanupMissing, &inst.CleanupGraceDays, &inst.CleanupAction,
 		&inst.OwnerUserID, &inst.LastSeenAt, &inst.CreatedAt, &inst.UpdatedAt,
 	); err != nil {
 		return domain.SonarrInstance{}, err
@@ -125,14 +127,15 @@ func (r *SonarrInstances) Create(ctx context.Context, master *crypto.MasterKey, 
 	cols := `name, enabled, url, poll_interval_sec, allowed_trackers,
 	         default_client_id, default_category, default_download_dir,
 	         update_existing, owner_user_id, default_replace_on_update, default_replace_delete_data,
-	         default_normalize_title, import_help`
-	vals := `$1, $2, NULLIF($3,''), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14`
+	         default_normalize_title, import_help, cleanup_missing, cleanup_grace_days, cleanup_action`
+	vals := `$1, $2, NULLIF($3,''), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17`
 	args := []any{
 		inst.Name, inst.Enabled, inst.URL, inst.PollIntervalSec, allowed,
 		inst.DefaultClientID, inst.DefaultCategory, inst.DefaultDownloadDir,
 		inst.UpdateExisting, inst.OwnerUserID,
 		inst.DefaultReplaceOnUpdate, inst.DefaultReplaceDeleteData,
 		inst.DefaultNormalizeTitle, inst.ImportHelp,
+		inst.CleanupMissing, inst.CleanupGraceDays, inst.CleanupAction,
 	}
 	if inst.APIKey != "" {
 		enc, nonce, err := master.EncryptString(inst.APIKey)
@@ -140,7 +143,7 @@ func (r *SonarrInstances) Create(ctx context.Context, master *crypto.MasterKey, 
 			return nil, fmt.Errorf("sonarr_instances: encrypt api key: %w", err)
 		}
 		cols += `, api_key_enc, api_key_nonce`
-		vals += `, $15, $16`
+		vals += `, $18, $19`
 		args = append(args, enc, nonce)
 	}
 	q := `INSERT INTO sonarr_instances (` + cols + `) VALUES (` + vals + `) RETURNING ` + sonarrCols
@@ -154,13 +157,25 @@ func (r *SonarrInstances) Create(ctx context.Context, master *crypto.MasterKey, 
 // Update writes the editable fields of an instance. An empty inst.APIKey leaves
 // the stored key unchanged (rotation guard). owner_user_id is set once at create
 // and is not modified here. Nil replace defaults write NULL to restore inheritance.
+//
+// The same statement clears the cleanup marks of the instance's links when the
+// cleanup stops or the connection changes: a mark says "gone from this Sonarr",
+// and another URL or key may mean another Sonarr. prev is joined into the update
+// so that its row is read before it changes.
+//
+// The instance is locked by a statement of its own. It waits for a running
+// SonarrLinks.MarkMissing, and only a statement that starts after that wait
+// sees the new marks.
 func (r *SonarrInstances) Update(ctx context.Context, master *crypto.MasterKey, id uuid.UUID, inst domain.SonarrInstance) (*domain.SonarrInstance, error) {
 	allowed := inst.AllowedTrackers
 	if allowed == nil {
 		allowed = []string{}
 	}
 	q := `
-UPDATE sonarr_instances SET
+WITH prev AS (
+    SELECT id AS prev_id, url AS prev_url FROM sonarr_instances WHERE id = $17
+), upd AS (
+UPDATE sonarr_instances s SET
     name                 = $1,
     enabled              = $2,
     url                  = NULLIF($3,''),
@@ -174,6 +189,9 @@ UPDATE sonarr_instances SET
     default_replace_delete_data = $11,
     default_normalize_title = $12,
     import_help          = $13,
+    cleanup_missing      = $14,
+    cleanup_grace_days   = $15,
+    cleanup_action       = $16,
     updated_at           = now()`
 	args := []any{
 		inst.Name, inst.Enabled, inst.URL, inst.PollIntervalSec, allowed,
@@ -181,24 +199,47 @@ UPDATE sonarr_instances SET
 		inst.UpdateExisting,
 		inst.DefaultReplaceOnUpdate, inst.DefaultReplaceDeleteData,
 		inst.DefaultNormalizeTitle, inst.ImportHelp,
+		inst.CleanupMissing, inst.CleanupGraceDays, inst.CleanupAction,
 	}
+	args = append(args, id)
+	connectionChanged := "upd.url IS DISTINCT FROM upd.prev_url"
 	if inst.APIKey != "" {
 		enc, nonce, err := master.EncryptString(inst.APIKey)
 		if err != nil {
 			return nil, fmt.Errorf("sonarr_instances: encrypt api key: %w", err)
 		}
-		q += `, api_key_enc = $14, api_key_nonce = $15 WHERE id = $16 RETURNING ` + sonarrCols
-		args = append(args, enc, nonce, id)
-	} else {
-		q += ` WHERE id = $14 RETURNING ` + sonarrCols
-		args = append(args, id)
+		q += `, api_key_enc = $18, api_key_nonce = $19`
+		args = append(args, enc, nonce)
+		connectionChanged = "true"
 	}
-	updated, err := scanInstance(r.pool.QueryRow(ctx, q, args...), master)
+	q += `
+FROM prev WHERE s.id = prev.prev_id
+RETURNING s.*, prev.prev_url
+), cleared AS (
+UPDATE topic_sonarr_links l
+SET missing_since = NULL, missing_handled_at = NULL, updated_at = now()
+FROM upd
+WHERE l.instance_id = upd.id AND l.missing_since IS NOT NULL
+  AND (NOT upd.enabled OR NOT upd.cleanup_missing OR ` + connectionChanged + `)
+)
+SELECT ` + sonarrCols + ` FROM upd`
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("sonarr_instances: update: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // does nothing after the commit
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM sonarr_instances WHERE id = $1 FOR NO KEY UPDATE`, id); err != nil {
+		return nil, fmt.Errorf("sonarr_instances: update: lock: %w", err)
+	}
+	updated, err := scanInstance(tx.QueryRow(ctx, q, args...), master)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, fmt.Errorf("sonarr_instances: update: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("sonarr_instances: update: commit: %w", err)
 	}
 	return &updated, nil
 }

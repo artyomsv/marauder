@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useT } from "@/i18n";
 import { api, type SonarrLink, type Topic } from "@/lib/api";
@@ -10,12 +10,24 @@ import { SonarrRecheck } from "./SonarrRecheck";
 import { SonarrSeriesPicker, seriesLabel, type SonarrChoice } from "./SonarrSeriesPicker";
 import { SonarrTitlePreview } from "./SonarrTitlePreview";
 import { SonarrTitleToggle } from "./SonarrTitleToggle";
+import { useSonarrCleanupText } from "./useSonarrCleanupText";
 import { useSonarrLibraries } from "./useSonarrLibraries";
 
 interface SonarrLinkSectionProps {
   topic: Topic;
   // The client picked in the form; "" means the user's default client.
   clientId: string;
+}
+
+// The list's link, unless it is about another series than the one on screen:
+// after a change here, the list is old for a moment.
+function sameSeries(
+  live: SonarrLink | null | undefined,
+  shown: SonarrLink | null,
+): SonarrLink | null {
+  const same =
+    live?.InstanceID === shown?.InstanceID && live?.Series.TVDBID === shown?.Series.TVDBID;
+  return same ? (live ?? null) : null;
 }
 
 // The Sonarr series of an existing topic: choose, correct or remove it, and
@@ -27,6 +39,16 @@ export function SonarrLinkSection({ topic, clientId }: SonarrLinkSectionProps) {
   const { libraries, failed, retry } = useSonarrLibraries();
   // What the server has; the topic is a snapshot from when the card opened.
   const [link, setLink] = useState<SonarrLink | null>(topic.SonarrLink ?? null);
+  // The cleanup works while the card is open, so its notice comes from the list
+  // that the Topics page keeps fresh. This only reads that list.
+  const { data: live } = useQuery({
+    queryKey: QK.topics,
+    queryFn: () => api.get<{ topics: Topic[] | null }>("/topics"),
+    enabled: false,
+    select: (list) => list.topics?.find((item) => item.ID === topic.ID),
+  });
+  const cleanupLink = live ? sameSeries(live.SonarrLink, link) : link;
+  const cleanup = useSonarrCleanupText(cleanupLink, (live ?? topic).Status);
   const [choosing, setChoosing] = useState(false);
   const [choice, setChoice] = useState<SonarrChoice | null>(null);
 
@@ -69,6 +91,11 @@ export function SonarrLinkSection({ topic, clientId }: SonarrLinkSectionProps) {
 
   return (
     <section className="space-y-3 rounded-md border border-border/60 p-3" aria-label="Sonarr">
+      {cleanup && (
+        <p role="status" className="rounded-md border border-warning/30 bg-warning/10 p-2 text-xs">
+          {cleanup} {cleanupLink?.CleanupAfter && t("topics.sonarr.cleanupKeep")}
+        </p>
+      )}
       {choosing ? (
         <SonarrSeriesPicker
           libraries={libraries}

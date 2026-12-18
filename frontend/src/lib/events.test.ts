@@ -27,7 +27,7 @@ describe("events catalog", () => {
     expect(ALL_NOTIFIABLE_EVENTS).toContain("session.expired");
   });
   it("has an i18n label key for every notifiable event", () => {
-    for (const e of NOTIFIABLE_EVENTS) {
+    for (const e of ALL_NOTIFIABLE_EVENTS) {
       expect(EVENT_LABELS[e]).toBeTruthy();
     }
   });

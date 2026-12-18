@@ -17,6 +17,7 @@ func seedSonarrInstance(t *testing.T, r *SonarrInstances, owner uuid.UUID) uuid.
 	t.Helper()
 	inst, err := r.Create(context.Background(), testMasterKey(t), domain.SonarrInstance{
 		Name: "TEST-links", URL: "http://sonarr.invalid:8989", OwnerUserID: &owner,
+		CleanupGraceDays: domain.SonarrCleanupDefaultDays, CleanupAction: domain.SonarrCleanupDelete,
 	})
 	if err != nil {
 		t.Fatalf("seed instance: %v", err)

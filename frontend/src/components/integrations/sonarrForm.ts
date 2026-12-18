@@ -1,4 +1,9 @@
-import { ApiError, type SonarrInstance, type SonarrInstanceBody } from "@/lib/api";
+import {
+  ApiError,
+  type SonarrCleanupAction,
+  type SonarrInstance,
+  type SonarrInstanceBody,
+} from "@/lib/api";
 
 /** Local editable form state for one Sonarr instance. */
 export interface SonarrForm {
@@ -16,6 +21,9 @@ export interface SonarrForm {
   update_existing: boolean;
   default_normalize_title: boolean;
   import_help: boolean;
+  cleanup_missing: boolean;
+  cleanup_grace_days: number;
+  cleanup_action: SonarrCleanupAction;
 }
 
 export const EMPTY_FORM: SonarrForm = {
@@ -33,6 +41,9 @@ export const EMPTY_FORM: SonarrForm = {
   update_existing: false,
   default_normalize_title: false,
   import_help: false,
+  cleanup_missing: false,
+  cleanup_grace_days: 7,
+  cleanup_action: "delete",
 };
 
 /** Seed the form from a server instance. The API key never round-trips. */
@@ -52,6 +63,9 @@ export function fromInstance(c: SonarrInstance): SonarrForm {
     update_existing: c.update_existing,
     default_normalize_title: c.default_normalize_title,
     import_help: c.import_help,
+    cleanup_missing: c.cleanup_missing,
+    cleanup_grace_days: c.cleanup_grace_days,
+    cleanup_action: c.cleanup_action,
   };
 }
 
@@ -72,6 +86,11 @@ export function toBody(f: SonarrForm): SonarrInstanceBody {
     update_existing: f.update_existing,
     default_normalize_title: f.default_normalize_title,
     import_help: f.import_help,
+    cleanup_missing: f.cleanup_missing,
+    // The field is hidden while the cleanup is off, so a wrong value left in it
+    // must not stop the save.
+    cleanup_grace_days: f.cleanup_missing ? f.cleanup_grace_days : f.cleanup_grace_days || 7,
+    cleanup_action: f.cleanup_action,
   };
 }
 
@@ -96,6 +115,9 @@ export function instanceToBody(c: SonarrInstance): SonarrInstanceBody {
     update_existing: c.update_existing,
     default_normalize_title: c.default_normalize_title,
     import_help: c.import_help,
+    cleanup_missing: c.cleanup_missing,
+    cleanup_grace_days: c.cleanup_grace_days,
+    cleanup_action: c.cleanup_action,
   };
 }
 

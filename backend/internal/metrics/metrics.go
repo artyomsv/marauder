@@ -298,7 +298,26 @@ var (
 			Name: "marauder_sonarr_links_total",
 			Help: "Topic-to-series link decisions, partitioned by outcome.",
 		},
-		[]string{"outcome"}, // linked|backfilled|refreshed|conflict|ambiguous|missing_series|error
+		[]string{"outcome"}, // linked|backfilled|refreshed|conflict|ambiguous|missing_series|invalid_series|error
+	)
+
+	// SonarrCleanupSweepsTotal counts looks at a Sonarr library for series that
+	// are gone. On a hold nothing is changed.
+	SonarrCleanupSweepsTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "marauder_sonarr_cleanup_sweeps_total",
+			Help: "Sweeps for topics whose series left Sonarr, partitioned by result.",
+		},
+		[]string{"result"}, // ok|error|hold_empty_library|hold_mass_missing
+	)
+
+	// SonarrCleanupLinksTotal counts what the cleanup did with linked topics.
+	SonarrCleanupLinksTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "marauder_sonarr_cleanup_links_total",
+			Help: "Cleanup decisions about topics whose series left Sonarr, partitioned by outcome.",
+		},
+		[]string{"outcome"}, // marked|returned|removed|paused|unchanged
 	)
 )
 

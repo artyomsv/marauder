@@ -109,6 +109,11 @@ var eventIcons = map[string]string{
 	string(events.ImportBlocked):     "⛔",
 	string(events.CheckFailed):       "⚠️",
 	string(events.SessionExpired):    "🔑",
+	string(events.SeriesMissing):     "🕓",
+	string(events.SeriesReturned):    "↩️",
+	string(events.TopicRemoved):      "🗑️",
+	string(events.TopicPaused):       "⏸️",
+	string(events.CleanupHeld):       "✋",
 	testEventKey:                     "🧪",
 }
 

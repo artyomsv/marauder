@@ -227,6 +227,7 @@ func TestPoller_RevalidateLinks(t *testing.T) {
 	}{
 		"added again under a new id":   {48 * time.Hour, 200, []Series{*testSeries(1, 100, "TEST Other"), *testSeries(42, 700, "TEST Show")}, readded, 0, 1},
 		"gone keeps the link":          {48 * time.Hour, 200, nil, old, 1, 1},
+		"no title keeps the link":      {48 * time.Hour, 200, []Series{*testSeries(42, 700, "")}, old, 1, 1},
 		"sonarr error changes nothing": {48 * time.Hour, 500, nil, old, 0, 1},
 		"fresh link is not looked up":  {time.Hour, 200, nil, old, 0, 0},
 	}
