@@ -24,7 +24,7 @@ func newRemoveServer(t *testing.T) (*httptest.Server, *struct {
 			w.Write([]byte(`{"id":1,"result":true,"error":null}`))
 		case "web.connected":
 			w.Write([]byte(`{"id":2,"result":true,"error":null}`))
-		case "core.remove_torrent":
+		case "core.remove_torrent", "core.add_torrent_magnet", "core.add_torrent_file":
 			params, _ := req["params"].([]any)
 			rec.removeParams = append(rec.removeParams, params)
 			w.Write([]byte(`{"id":3,"result":true,"error":null}`))
@@ -94,7 +94,7 @@ func removeServerWithError(t *testing.T, rpcErr string) *httptest.Server {
 			w.Write([]byte(`{"id":1,"result":true,"error":null}`))
 		case "web.connected":
 			w.Write([]byte(`{"id":2,"result":true,"error":null}`))
-		case "core.remove_torrent":
+		case "core.remove_torrent", "core.add_torrent_magnet", "core.add_torrent_file":
 			w.Write([]byte(`{"id":3,"result":null,"error":{"message":"` + rpcErr + `"}}`))
 		default:
 			w.WriteHeader(500)

@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   removed from Sonarr.
 - After a lost connection the topic list is loaded again, so it cannot keep
   showing a topic that was removed in the meantime.
+- **Deluge: a torrent that is already there is no longer a failed delivery.** This
+  happened when a topic was deleted and added again.
 
 ## [1.35.3] - 2026-12-17
 
