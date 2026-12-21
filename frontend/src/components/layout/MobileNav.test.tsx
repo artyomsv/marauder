@@ -36,8 +36,9 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>) {
 }
 
 /**
- * jsdom has no matchMedia. Install one that records the "change" listener so
- * a test can fire a viewport crossing by hand.
+ * Replace matchMedia with a stub that records the "change" listener, so a test
+ * can fire a viewport crossing by hand. jsdom 31.3+ has a real matchMedia, but
+ * a test cannot make it emit "change" on demand.
  */
 function stubMatchMedia() {
   const listeners: Array<(e: MediaQueryListEvent) => void> = [];
