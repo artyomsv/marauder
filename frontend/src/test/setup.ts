@@ -11,9 +11,11 @@ import { afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
 
 // 3. Radix primitives (the dropdown menu behind a topic row's actions) call
-//    Pointer Capture and scrollIntoView, neither of which jsdom implements.
-//    Without these stubs opening a menu throws "not a function" and every test
-//    that drives one fails for a reason unrelated to the code under test.
+//    Pointer Capture and scrollIntoView. jsdom 31.3+ implements Pointer
+//    Capture but still lacks scrollIntoView. Each stub is a fallback installed
+//    only when the API is missing, so a jsdom that has it keeps its own;
+//    without them opening a menu throws "not a function" and every test that
+//    drives one fails for a reason unrelated to the code under test.
 if (!Element.prototype.hasPointerCapture) {
   Element.prototype.hasPointerCapture = vi.fn(() => false);
 }
