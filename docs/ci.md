@@ -39,6 +39,10 @@ blocked unless every job is green.
 - **`frontend`** — `npm ci`, `npm run typecheck`, `npm run build`.
   Prints the bundle size at the end so reviewers can see if a change
   blew the budget.
+- **`changelog`** — tests `tools/changelog`, validates every fragment in
+  [`changelog.d/`](../changelog.d/README.md), and refuses a pull request
+  that changes shipped code without adding one. Dependabot is exempt from
+  the last part.
 
 ### When it fails
 
@@ -48,6 +52,7 @@ blocked unless every job is green.
 | Race detector red | A real data race. Run `go test -race -run TheTest -count=10` to repro |
 | `golangci-lint` red | `golangci-lint run` locally; see the rule that fired |
 | `govulncheck` red | A direct or transitive dependency has a CVE. Bump the dep, regenerate `go.sum` |
+| `changelog` red | The log names the file. Add `changelog.d/<type>-<slug>.md`, or `none-<slug>.md` when a user would notice nothing |
 | `npm run build` red | Run `npm run build` locally; usually a TS error in a recently-touched file |
 | `npm run typecheck` red | The build sometimes hides type errors that strict-mode tsc catches; run `npm run typecheck` |
 
@@ -127,9 +132,12 @@ Triggered by a `v*` tag push. Builds, signs, and ships everything.
 ### To cut a release
 
 ```bash
-# 1. Bump CHANGELOG.md: move [Unreleased] entries into a new
-#    [1.1.0] section dated today.
-# 2. Commit, push to master, wait for CI green.
+# Normally nothing: auto-release.yml does this on a feat/fix/perf merge.
+# By hand, from an up-to-date master:
+# 1. Collect the changelog fragments.
+node tools/changelog/changelog.mjs release 1.1.0
+# 2. Commit CHANGELOG.md, changelog.d/ and
+#    frontend/src/lib/changelog/releases.json, push, wait for CI green.
 git tag -a v1.1.0 -m "Marauder v1.1.0"
 git push origin v1.1.0
 # 3. Watch release.yml run. It produces the GHCR images and a
@@ -142,7 +150,7 @@ git push origin v1.1.0
 |---|---|
 | Multi-arch build slow / red | Most often QEMU-related. Re-run the workflow; if it's flaky, drop arm64 from the matrix temporarily |
 | cosign sign red | Check the workflow's `id-token: write` permission is set (it is in our config) |
-| CHANGELOG section not found | Make sure you added a `## [1.1.0] — YYYY-MM-DD` heading. The awk extractor matches on `^## [1.1.0]` |
+| CHANGELOG section not found | Run `node tools/changelog/changelog.mjs release 1.1.0` before you tag. The awk extractor matches on `## [1.1.0]` |
 
 ---
 

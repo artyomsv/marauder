@@ -1,14 +1,17 @@
 import { Link, Outlet } from "react-router-dom";
-import { Moon, Sun } from "lucide-react";
+import { Moon, ScrollText, Sun } from "lucide-react";
 
 import { useSystemInfo } from "@/lib/hooks/useSystemInfo";
 import { usePrefs } from "@/lib/prefs";
+import { useT } from "@/i18n";
+import { WhatsNewDialog } from "@/components/changelog/WhatsNewDialog";
 import { LocaleSwitcher } from "@/components/layout/LocaleSwitcher";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { NavLinks } from "@/components/layout/NavLinks";
 import { SidebarFooter } from "@/components/layout/SidebarFooter";
 
 export function AppShell() {
+  const t = useT();
   const theme = usePrefs((s) => s.theme);
   const setTheme = usePrefs((s) => s.setTheme);
   const { data: systemInfo } = useSystemInfo();
@@ -63,6 +66,15 @@ export function AppShell() {
               <span className="hidden sm:inline">{theme}</span>
             </button>
             <span className="hidden size-1 rounded-full bg-border sm:block" />
+            <Link
+              to="/changelog"
+              aria-label={t("changelog.title")}
+              title={t("changelog.title")}
+              className="inline-flex items-center rounded-md px-2 py-1 transition-colors hover:bg-muted/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ScrollText className="size-3.5" />
+            </Link>
+            <span className="hidden size-1 rounded-full bg-border sm:block" />
             <Link to="https://marauder.cc" className="hidden hover:text-foreground sm:inline">
               marauder.cc
             </Link>
@@ -72,6 +84,7 @@ export function AppShell() {
           <Outlet />
         </div>
       </main>
+      <WhatsNewDialog />
     </div>
   );
 }

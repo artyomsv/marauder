@@ -60,3 +60,37 @@ func TestUsers_GetInitialAdmin_NotFound(t *testing.T) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
 }
+
+func TestUsers_ChangelogSeen(t *testing.T) {
+	r, mock := newMockUsers(t)
+	id := uuid.New()
+	const q = `SELECT COALESCE\(changelog_seen_version, ''\) FROM users WHERE id = \$1`
+
+	mock.ExpectQuery(q).WithArgs(id).WillReturnRows(pgxmock.NewRows([]string{"v"}).AddRow("1.37.0"))
+	if got, err := r.ChangelogSeen(context.Background(), id); err != nil || got != "1.37.0" {
+		t.Errorf("got %q, %v; want 1.37.0", got, err)
+	}
+
+	mock.ExpectQuery(q).WithArgs(id).WillReturnError(pgx.ErrNoRows)
+	if _, err := r.ChangelogSeen(context.Background(), id); !errors.Is(err, ErrNotFound) {
+		t.Errorf("want ErrNotFound, got %v", err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("unfulfilled expectations: %v", err)
+	}
+}
+
+// A marker that did not move (an older build reported an older release) is not
+// an error. The comparison itself is covered by the integration test.
+func TestUsers_MarkChangelogSeen_NoRowIsNotAnError(t *testing.T) {
+	r, mock := newMockUsers(t)
+	id := uuid.New()
+	mock.ExpectExec(`UPDATE users SET changelog_seen_version`).WithArgs(id, "1.37.0").
+		WillReturnResult(pgxmock.NewResult("UPDATE", 0))
+	if err := r.MarkChangelogSeen(context.Background(), id, "1.37.0"); err != nil {
+		t.Errorf("unexpected error: %v", err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("unfulfilled expectations: %v", err)
+	}
+}

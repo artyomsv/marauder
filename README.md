@@ -254,7 +254,9 @@ marauder/
 ├── frontend/           React 19 + Vite 8 + Tailwind 4 + shadcn
 ├── deploy/             docker-compose files, .env.example, nginx configs
 ├── docs/               VISION / COMPETITORS / PRD / ROADMAP / guides
-├── CHANGELOG.md        Keep a Changelog format
+├── changelog.d/        One changelog fragment per pull request
+├── tools/              Repository tools (changelog)
+├── CHANGELOG.md        Keep a Changelog format, written by the release
 ├── LICENSE             Apache-2.0
 └── README.md
 ```

@@ -544,6 +544,11 @@ export type Me = {
   role: "admin" | "user";
 };
 
+/** /auth/me/changelog-seen: the newest release the user has seen, empty when none is recorded. */
+export interface ChangelogSeen {
+  version: string;
+}
+
 export type TokenPair = {
   access_token: string;
   access_token_expires_at: string;

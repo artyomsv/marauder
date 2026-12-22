@@ -123,3 +123,29 @@ func (r *Users) UpdatePasswordHash(ctx context.Context, id uuid.UUID, hash strin
 	_, err := r.pool.Exec(ctx, `UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1`, id, hash)
 	return err
 }
+
+// ChangelogSeen returns the newest release the user has seen in the app's
+// changelog, or "" when none is recorded yet.
+func (r *Users) ChangelogSeen(ctx context.Context, id uuid.UUID) (string, error) {
+	var version string
+	err := r.pool.QueryRow(ctx,
+		`SELECT COALESCE(changelog_seen_version, '') FROM users WHERE id = $1`, id).Scan(&version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return version, err
+}
+
+// MarkChangelogSeen records version (X.Y.Z) as seen. The marker only moves
+// forward: a tab that still runs an older build reports an older release, and
+// storing it would show the user the same news again. Such a call is not an
+// error. The parts are compared as numbers, so 1.10.0 is newer than 1.9.0.
+func (r *Users) MarkChangelogSeen(ctx context.Context, id uuid.UUID, version string) error {
+	_, err := r.pool.Exec(ctx, `
+UPDATE users SET changelog_seen_version = $2::text
+WHERE id = $1
+  AND (changelog_seen_version IS NULL
+       OR string_to_array(changelog_seen_version, '.')::int[] < string_to_array($2::text, '.')::int[])`,
+		id, version)
+	return err
+}

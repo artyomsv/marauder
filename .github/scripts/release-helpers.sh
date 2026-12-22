@@ -14,12 +14,11 @@
 #   claimed-pr   "<commit-message>"         -> PR number the commit subject names, or nothing
 #   release-title "<commit-message>" <n> "<pr-title>" -> title that decides the bump
 #   has-release  <n>                        -> yes|no (reads the repository's v* tags)
-#   unreleased-body                         -> CHANGELOG [Unreleased] body (stdin)
-#   roll-changelog <ver> <date> [h] [bul]   -> rolled CHANGELOG (stdin -> stdout)
 #
-# All output goes to stdout; the script is side-effect free (roll-changelog and
-# unreleased-body read CHANGELOG from stdin and never touch the filesystem;
-# has-release only reads tags).
+# The changelog itself is not here: tools/changelog/changelog.mjs owns it.
+#
+# All output goes to stdout; the script is side-effect free (has-release only
+# reads tags).
 
 set -euo pipefail
 
@@ -175,48 +174,6 @@ issue_refs() {
   } | sort -n -u
 }
 
-# ----------------------------------------------------------- unreleased-body
-#
-# Prints the body lines of the "## [Unreleased]" section (everything between
-# that heading and the next "## " heading), read from CHANGELOG on stdin. Used
-# to decide whether the developer forgot to fill in the changelog.
-unreleased_body() {
-  awk '
-    $0 == "## [Unreleased]" {flag=1; next}
-    /^## / && flag {flag=0}
-    flag {print}
-  '
-}
-
-# ----------------------------------------------------------- roll-changelog
-#
-# Reads CHANGELOG.md on stdin and prints a rolled copy on stdout:
-#   - "## [Unreleased]"  becomes  "## [<ver>] - <date>"  (its content moves
-#     under the released version), and a fresh empty "## [Unreleased]" block is
-#     inserted above it.
-#   - If a heading + bullet are given (passed by the caller only when the
-#     Unreleased body was empty), they are injected under the new version
-#     heading so the release notes are never blank.
-roll_changelog() {
-  local ver="$1" date="$2" heading="${3:-}" bullet="${4:-}"
-  awk -v ver="$ver" -v date="$date" -v heading="$heading" -v bullet="$bullet" '
-    $0 == "## [Unreleased]" && !done {
-      print "## [Unreleased]"
-      print ""
-      print "## [" ver "] - " date
-      if (heading != "") {
-        print ""
-        print "### " heading
-        print ""
-        print "- " bullet
-      }
-      done=1
-      next
-    }
-    { print }
-  '
-}
-
 # ---------------------------------------------------------------- dispatch
 main() {
   local cmd="${1:-}"
@@ -229,10 +186,8 @@ main() {
     claimed-pr)     claimed_pr     "${1:-}" ;;
     release-title)  release_title  "${1:-}" "${2:-}" "${3:-}" ;;
     has-release)    has_release    "${1:-}" ;;
-    unreleased-body) unreleased_body ;;
-    roll-changelog) roll_changelog "${1:-}" "${2:-}" "${3:-}" "${4:-}" ;;
     *)
-      echo "usage: $0 {bump-level|next-version|issue-refs|merged-pr|claimed-pr|release-title|has-release|unreleased-body|roll-changelog} ..." >&2
+      echo "usage: $0 {bump-level|next-version|issue-refs|merged-pr|claimed-pr|release-title|has-release} ..." >&2
       return 2
       ;;
   esac
