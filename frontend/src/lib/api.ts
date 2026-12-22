@@ -36,13 +36,9 @@ export class ApiError extends Error {
 // It belongs to one session: a request of the next user must not wait on it.
 let refreshInFlight: { session: number; promise: Promise<boolean> } | null = null;
 
-// Counts sign-outs. A request that started before one must not refresh, retry
-// or sign out the user who signed in after it. The refresh token cannot tell
-// sessions apart, because every refresh replaces it.
-let session = 0;
-useAuthStore.subscribe((state, previous) => {
-  if (previous.accessToken && !state.accessToken) session++;
-});
+// A request that started in one session must not refresh, retry or sign out
+// the user of the next one.
+const currentSession = () => useAuthStore.getState().session;
 
 // Path prefixes that must NEVER trigger the 401 → refresh → retry
 // dance. /auth/refresh would loop on itself, /auth/login should bubble
@@ -50,12 +46,12 @@ useAuthStore.subscribe((state, previous) => {
 const NO_REFRESH_PATHS = ["/auth/refresh", "/auth/login", "/auth/logout"];
 
 async function tryRefresh(): Promise<boolean> {
-  if (refreshInFlight?.session === session) return refreshInFlight.promise;
+  if (refreshInFlight?.session === currentSession()) return refreshInFlight.promise;
 
   const refreshToken = useAuthStore.getState().refreshToken;
   if (!refreshToken) return false;
 
-  const startedIn = session;
+  const startedIn = currentSession();
   const promise = (async () => {
     try {
       const resp = await fetch(API_BASE + "/auth/refresh", {
@@ -65,8 +61,8 @@ async function tryRefresh(): Promise<boolean> {
       });
       if (!resp.ok) return false;
       const tokens = (await resp.json()) as TokenPair;
-      if (session !== startedIn) return false;
-      useAuthStore.getState().setTokens(tokens);
+      if (currentSession() !== startedIn) return false;
+      useAuthStore.getState().refreshTokens(tokens);
       return true;
     } catch {
       return false;
@@ -85,7 +81,7 @@ async function request<T>(
   body?: unknown,
   opts: { auth?: boolean; _retried?: boolean } = { auth: true },
 ): Promise<T> {
-  const startedIn = session;
+  const startedIn = currentSession();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
@@ -108,15 +104,15 @@ async function request<T>(
     resp.status === 401 &&
     isAuthed &&
     !opts._retried &&
-    session === startedIn &&
+    currentSession() === startedIn &&
     !NO_REFRESH_PATHS.some((p) => path.startsWith(p));
 
   if (shouldHandle401) {
     const refreshed = await tryRefresh();
-    if (refreshed && session === startedIn) {
+    if (refreshed && currentSession() === startedIn) {
       return request<T>(method, path, body, { ...opts, _retried: true });
     }
-    if (session === startedIn) useAuthStore.getState().logout();
+    if (currentSession() === startedIn) useAuthStore.getState().logout();
     // Fall through and surface the original 401 to the caller — the
     // route guard reacts to the cleared store and navigates away.
   }

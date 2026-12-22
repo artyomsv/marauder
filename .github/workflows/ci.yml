@@ -227,10 +227,9 @@ jobs:
 
       - name: A pull request that changes shipped code adds a fragment
         if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node tools/changelog/changelog.mjs gate --base "$BASE_SHA" --head "$HEAD_SHA"
+        # The checkout is the merge commit, and its first parent is the target
+        # branch. So a fragment that the target branch has already is not new.
+        run: node tools/changelog/changelog.mjs gate --base HEAD^1 --head HEAD
 
   acceptance-scripts:
     name: Acceptance helper tests

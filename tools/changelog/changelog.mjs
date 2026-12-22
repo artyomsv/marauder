@@ -259,8 +259,9 @@ const SECTION_TITLES = {
   security: 'Security',
   internal: 'Internal',
 };
-// The same limits as the marker API and migration 0028: the app must be able to record every release.
-const VERSION = /^([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})$/;
+// At most 6 digits, as in the marker API and migration 0028: the app must be able to record every release.
+// No leading zero: release-helpers.sh calculates the next version, and Bash reads 08 as a bad octal number.
+const VERSION = /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$/;
 const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 
 /** The three numbers of an `X.Y.Z` version, or null. */
@@ -339,14 +340,17 @@ function renderSection(version, date, fragments, fallbackTitle) {
  * CHANGELOG.md. It does not go into releases.json: it is written for reviewers, not for users.
  */
 export function release(root, version, date, fallbackTitle = '') {
-  if (!parseVersion(version)) throw new ChangelogError([`the version "${version}" is not X.Y.Z (digits only, at most 6 each)`]);
+  if (!parseVersion(version)) throw new ChangelogError([`the version "${version}" is not X.Y.Z (digits only, at most 6 each, no leading zero)`]);
   if (!DATE.test(date)) throw new ChangelogError([`the date "${date}" is not YYYY-MM-DD`]);
   const fragments = readFragments(root);
   const releases = readReleases(root);
   const changelog = readChangelog(root);
   // Releases before the fragments are in CHANGELOG.md only, so both files say what is recorded.
   if (releases.some((r) => r.version === version) || hasSection(changelog, version)) {
-    throw new ChangelogError([`${version} is already recorded`]);
+    throw new ChangelogError([
+      `${version} is already recorded`,
+      `If an earlier run was interrupted: git restore ${CHANGELOG_FILE} ${RELEASES_FILE} ${FRAGMENT_DIR}, then run this again`,
+    ]);
   }
   for (const newest of [releases[0]?.version, newestSection(changelog)]) {
     if (newest && compareVersions(version, newest) <= 0) {

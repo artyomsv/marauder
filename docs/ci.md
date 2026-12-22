@@ -139,6 +139,8 @@ Triggered by a `v*` tag push. Builds, signs, and ships everything.
 node tools/changelog/changelog.mjs release X.Y.Z
 # 2. Commit CHANGELOG.md, changelog.d/ and
 #    frontend/src/lib/changelog/releases.json, push, wait for CI green.
+# Was step 1 interrupted? Undo it, then run it again:
+#    git restore CHANGELOG.md changelog.d frontend/src/lib/changelog/releases.json
 git tag -a vX.Y.Z -m "Marauder vX.Y.Z"
 git push origin vX.Y.Z
 # 3. Watch release.yml run. It produces the GHCR images and a

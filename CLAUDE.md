@@ -542,8 +542,9 @@ src/
 ├── i18n/                      en/ru dictionaries + useT hook
 ├── lib/
 │   ├── api.ts                 Typed fetch wrapper, ApiError, SystemInfo. The 401 refresh and
-│   │                          retry belong to one session: they never act after a sign-out
-│   ├── auth-store.ts          zustand store: tokens, user, login/logout
+│   │                          retry belong to one session: they never act on the next user
+│   ├── auth-store.ts          zustand store: tokens, user, login/logout, `session` (changes on
+│   │                          sign-in and sign-out, not on `refreshTokens`)
 │   ├── prefs.ts               zustand store: theme, locale, density
 │   ├── queryKeys.ts           Centralised React Query key factory (QK)
 │   ├── clear-on-sign-out.ts   Drops the React Query cache on sign-out (keys carry no user id)

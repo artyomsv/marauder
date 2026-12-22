@@ -101,7 +101,7 @@ test('refuses 0.2.9 after 0.2.10', () => {
 
 test('refuses an already recorded version', () => {
   const root = repo({}, { releases: { releases: [{ version: '1.0.0', date: '1970-01-01', entries: [] }] } });
-  assert.match(problemsOf(() => release(root, '1.0.0', '1970-01-02')), /already recorded/);
+  assert.match(problemsOf(() => release(root, '1.0.0', '1970-01-02')), /already recorded\nIf .*git restore CHANGELOG\.md/);
 });
 
 test('refuses 0.2.18-rc1 with a message naming X.Y.Z', () => {
@@ -169,6 +169,12 @@ test('a version that a note mentions is not a recorded release', () => {
 
 test('refuses a version part that the app cannot record', () => {
   assert.match(problemsOf(() => release(repo({}), '1.0.1000000', '1970-01-01')), /at most 6/);
+});
+
+test('refuses a leading zero, which the next version bump cannot read', () => {
+  for (const v of ['1.37.08', '01.0.0', '1.00.0']) {
+    assert.match(problemsOf(() => release(repo({}), v, '1970-01-01')), /no leading zero/, v);
+  }
 });
 
 test('keeps an indented first line indented', () => {

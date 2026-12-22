@@ -43,11 +43,8 @@ vi.mock("@/lib/hooks/useSystemInfo", () => ({
 // Drives the admin-gate per test.
 let role: "admin" | "user" = "admin";
 vi.mock("@/lib/auth-store", () => ({
-  useAuthStore: Object.assign(
-    (sel: (s: { user: { id: string; username: string; email: string; role: string } }) => unknown) =>
-      sel({ user: { id: "u1", username: "x", email: "", role } }),
-    { subscribe: () => () => {} }, // api.ts watches the store for sign-outs
-  ),
+  useAuthStore: (sel: (s: { user: { id: string; username: string; email: string; role: string } }) => unknown) =>
+    sel({ user: { id: "u1", username: "x", email: "", role } }),
 }));
 
 import { IntegrationsPage } from "./Integrations";

@@ -24,16 +24,13 @@ vi.mock("@/lib/api", async () => {
 // Drives the admin-gate for the SettingsPage test.
 let role: "admin" | "user" = "admin";
 vi.mock("@/lib/auth-store", () => ({
-  useAuthStore: Object.assign(
-    (
-      sel: (s: {
-        user: { id: string; username: string; email: string; role: string };
-        refreshToken: string | null;
-        logout: () => void;
-      }) => unknown,
-    ) => sel({ user: { id: "u1", username: "admin", email: "", role }, refreshToken: null, logout: () => {} }),
-    { subscribe: () => () => {} }, // api.ts watches the store for sign-outs
-  ),
+  useAuthStore: (
+    sel: (s: {
+      user: { id: string; username: string; email: string; role: string };
+      refreshToken: string | null;
+      logout: () => void;
+    }) => unknown,
+  ) => sel({ user: { id: "u1", username: "admin", email: "", role }, refreshToken: null, logout: () => {} }),
 }));
 
 import { api } from "@/lib/api";

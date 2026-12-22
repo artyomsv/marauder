@@ -24,10 +24,13 @@ function pendingFetch(): (response: Response) => void {
   return (response) => give(response);
 }
 
-function switchUser() {
-  useAuthStore.getState().logout();
-  useAuthStore.getState().setTokens(tokens("B"));
-}
+const SWITCHES: [string, () => void][] = [
+  ["a sign-out and a sign-in", () => {
+    useAuthStore.getState().logout();
+    useAuthStore.getState().setTokens(tokens("B"));
+  }],
+  ["a sign-in over the open session", () => useAuthStore.getState().setTokens(tokens("B"))],
+];
 
 beforeEach(() => {
   fetchMock.mockReset();
@@ -56,7 +59,7 @@ it("signs out when the refresh fails in the same session", async () => {
   expect(useAuthStore.getState().accessToken).toBeNull();
 });
 
-it("does not act on the next user's session when a 401 arrives late", async () => {
+it.each(SWITCHES)("does not act on the next user's session when a 401 arrives after %s", async (_, switchUser) => {
   const give = pendingFetch();
   const call = api.put("/x", {});
   switchUser();
@@ -66,7 +69,7 @@ it("does not act on the next user's session when a 401 arrives late", async () =
   expect(useAuthStore.getState().accessToken).toBe("TEST-access-B");
 });
 
-it("drops a refresh that ends after the user changed", async () => {
+it.each(SWITCHES)("drops a refresh that ends after %s", async (_, switchUser) => {
   fetchMock.mockResolvedValueOnce(unauthorized());
   const give = pendingFetch();
   const call = api.put("/x", {});

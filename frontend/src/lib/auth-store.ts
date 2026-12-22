@@ -18,12 +18,28 @@ type AuthState = {
   accessTokenExpiresAt: string | null;
   refreshTokenExpiresAt: string | null;
   user: Me | null;
+  /**
+   * Changes on every sign-in and sign-out, and stays the same over a token
+   * refresh. A request compares it to know that its user is still the one
+   * signed in; the tokens cannot tell, because every refresh replaces them.
+   */
+  session: number;
 
+  /** A sign-in, also one that replaces a user who did not sign out. */
   setTokens: (t: TokenPair) => void;
+  /** New tokens for the user who is signed in already. */
+  refreshTokens: (t: TokenPair) => void;
   setUser: (u: Me | null) => void;
   logout: () => void;
   isAuthed: () => boolean;
 };
+
+const tokenFields = (t: TokenPair) => ({
+  accessToken: t.access_token,
+  refreshToken: t.refresh_token,
+  accessTokenExpiresAt: t.access_token_expires_at,
+  refreshTokenExpiresAt: t.refresh_token_expires_at,
+});
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -33,23 +49,20 @@ export const useAuthStore = create<AuthState>()(
       accessTokenExpiresAt: null,
       refreshTokenExpiresAt: null,
       user: null,
+      session: 0,
 
-      setTokens: (t) =>
-        set({
-          accessToken: t.access_token,
-          refreshToken: t.refresh_token,
-          accessTokenExpiresAt: t.access_token_expires_at,
-          refreshTokenExpiresAt: t.refresh_token_expires_at,
-        }),
+      setTokens: (t) => set((s) => ({ ...tokenFields(t), session: s.session + 1 })),
+      refreshTokens: (t) => set(tokenFields(t)),
       setUser: (u) => set({ user: u }),
       logout: () =>
-        set({
+        set((s) => ({
           accessToken: null,
           refreshToken: null,
           accessTokenExpiresAt: null,
           refreshTokenExpiresAt: null,
           user: null,
-        }),
+          session: s.session + 1,
+        })),
       isAuthed: () => !!get().accessToken,
     }),
     {
