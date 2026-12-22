@@ -203,8 +203,10 @@ for the pattern.
 - [ ] `go test ./...` passes.
 - [ ] If you added a new public field, type, or function, it has a doc
       comment that explains *why* it exists, not just *what* it is.
-- [ ] If you changed user-visible behaviour, you updated `CHANGELOG.md`
-      under the `[Unreleased]` section.
+- [ ] If you changed shipped code, you added a changelog fragment,
+      `changelog.d/<type>-<slug>.md` (see
+      [`changelog.d/README.md`](changelog.d/README.md)). Do not edit
+      `CHANGELOG.md`: the release writes it.
 - [ ] If you completed an item from the roadmap, you ticked the box in
       `docs/ROADMAP.md`.
 - [ ] If you touched a tracker or client plugin, you noted in the PR

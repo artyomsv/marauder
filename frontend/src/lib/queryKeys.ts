@@ -82,4 +82,10 @@ export const QK = {
   // Read by the add-topic form (seeds the follow-the-tracker-title toggle)
   // and written by the Settings page's defaults card (admin only).
   settings: ["settings"] as const,
+
+  // The releases bundled into this build (lib/changelog/releases.json), and
+  // /auth/me/changelog-seen — the newest one the user has seen. Together they
+  // decide whether the "What's new" dialog opens.
+  changelogReleases: ["changelog", "releases"] as const,
+  changelogSeen: ["changelog", "seen"] as const,
 } as const;

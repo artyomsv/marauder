@@ -61,49 +61,6 @@ check "same number deduped"      "5"     "$(issue_refs 'Closes #5' '5-foo-bar')"
 check "no refs -> empty"         ""      "$(issue_refs 'nothing to see' 'feature/no-issue')"
 check "multiple in body sorted"  "$(printf '3\n21')" "$(issue_refs 'Closes #21 and fixes #3' '')"
 
-# ------------------------------------------------------- changelog rolling
-SAMPLE_CL='# Changelog
-
-## [Unreleased]
-
-### Fixed
-
-- something broke
-
-## [1.0.2] - 2026-06-18
-
-### Added
-
-- a thing'
-
-# Roll renames [Unreleased] to the version and inserts a fresh empty one.
-ROLLED="$(printf '%s\n' "$SAMPLE_CL" | roll_changelog '1.1.0' '2026-06-21')"
-check "roll keeps fresh Unreleased" "1" "$(printf '%s' "$ROLLED" | grep -c '^## \[Unreleased\]$')"
-check "roll adds version heading"   "1" "$(printf '%s' "$ROLLED" | grep -c '^## \[1.1.0\] - 2026-06-21$')"
-check "roll preserves old version"  "1" "$(printf '%s' "$ROLLED" | grep -c '^## \[1.0.2\] - 2026-06-18$')"
-check "roll keeps existing entry"   "1" "$(printf '%s' "$ROLLED" | grep -c '^- something broke$')"
-# The new version heading must come AFTER the fresh Unreleased one.
-check "Unreleased before version" "ok" "$(printf '%s' "$ROLLED" | awk '/^## \[Unreleased\]$/{u=NR} /^## \[1.1.0\]/{v=NR} END{print (u<v && u>0)?"ok":"bad"}')"
-
-# unreleased-body extracts only the section content.
-check "unreleased body content" "1" "$(printf '%s\n' "$SAMPLE_CL" | unreleased_body | grep -c '^- something broke$')"
-check "unreleased body excludes old" "0" "$(printf '%s\n' "$SAMPLE_CL" | unreleased_body | grep -c '^- a thing$')"
-
-# Empty Unreleased -> body is whitespace-only.
-EMPTY_CL='# Changelog
-
-## [Unreleased]
-
-## [1.0.2] - 2026-06-18
-
-- old'
-check "empty unreleased detected" "" "$(printf '%s\n' "$EMPTY_CL" | unreleased_body | tr -d '[:space:]')"
-
-# Roll with fallback heading+bullet injects under the version heading.
-ROLLED_FB="$(printf '%s\n' "$EMPTY_CL" | roll_changelog '1.0.3' '2026-06-21' 'Fixed' 'fix(x): the real PR title')"
-check "fallback bullet injected" "1" "$(printf '%s' "$ROLLED_FB" | grep -c '^- fix(x): the real PR title$')"
-check "fallback heading injected" "1" "$(printf '%s' "$ROLLED_FB" | grep -c '^### Fixed$')"
-
 # ---------------------------------------------------------------- merged-pr
 pulls() { # merge_commit_sha merged_at base
   printf '[{"number":12,"merged_at":%s,"merge_commit_sha":"%s","base":{"ref":"%s"}}]' "$2" "$1" "$3"

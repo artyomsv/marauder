@@ -181,7 +181,7 @@ jobs:
   # ------------------------------------------------------- release scripts
   # Unit-test the pure helper logic behind the auto-release pipeline
   # (Conventional Commit -> semver bump, next-version arithmetic, issue-ref
-  # extraction, CHANGELOG rolling). Pure bash, no toolchain needed.
+  # extraction). Pure bash, no toolchain needed.
   release-scripts:
     name: Release helper tests
     runs-on: ubuntu-latest
@@ -197,6 +197,39 @@ jobs:
 
       - name: Run verify-arch tests
         run: bash .github/scripts/verify-arch_test.sh
+
+  # -------------------------------------------------------------- changelog
+  # Changelog fragments (changelog.d/README.md). No `paths:` filter: a required
+  # check that a filter skips stays pending forever. Dependabot cannot write a
+  # fragment, so it skips the gate (not the validation); its update reaches the
+  # changelog only when a person adds a security-* fragment for it.
+  changelog:
+    name: changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (full history, for the diff)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      # The glob is required: Node 22+ loads a bare directory as a module.
+      - name: Tool tests
+        run: node --test "tools/changelog/test/*.test.mjs"
+
+      - name: Validate the fragments
+        run: node tools/changelog/changelog.mjs validate
+
+      - name: A pull request that changes shipped code adds a fragment
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+        # The checkout is the merge commit, and its first parent is the target
+        # branch. So a fragment that the target branch has already is not new.
+        run: node tools/changelog/changelog.mjs gate --base HEAD^1 --head HEAD
 
   acceptance-scripts:
     name: Acceptance helper tests

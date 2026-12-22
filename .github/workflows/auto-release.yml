@@ -3,7 +3,8 @@ name: Auto release on merge
 # Cuts a release automatically when a PR is squash-merged to master.
 #
 # It does NOT build anything itself — it derives the next semantic version from
-# the merged PR's Conventional Commit title, rolls CHANGELOG.md, and pushes an
+# the merged PR's Conventional Commit title, collects the changelog fragments
+# (changelog.d/) into CHANGELOG.md and the app's releases.json, and pushes an
 # annotated tag. The existing release.yml fires on that v* tag and does the
 # heavy lifting (multi-arch build, cosign, SBOM, GitHub Release, issue notify).
 #
@@ -21,7 +22,7 @@ name: Auto release on merge
 #   GITHUB_TOKEN, so a tag pushed with it would NOT start release.yml. Create a
 #   repo (or org) secret `RELEASE_PAT` — a fine-grained PAT with `contents:
 #   write` on this repo — and the tag push below uses it so release.yml fires.
-#   Without the secret the workflow still rolls the CHANGELOG and creates the
+#   Without the secret the workflow still writes the changelog and creates the
 #   tag (using GITHUB_TOKEN), but release.yml must then be started manually via
 #   its workflow_dispatch. A startup step warns when the secret is absent.
 
@@ -65,7 +66,7 @@ concurrency:
   queue: max
 
 permissions:
-  contents: write       # commit the CHANGELOG roll + push the tag to master
+  contents: write       # commit the changelog + push the tag to master
   pull-requests: read   # find the PR merged by the pushed commit
 
 jobs:
@@ -204,32 +205,25 @@ jobs:
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "level=$LEVEL" >> "$GITHUB_OUTPUT"
 
-      - name: Roll CHANGELOG.md
+      - name: Set up Node
+        if: steps.ver.outputs.release == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      # Validates every fragment before it writes. An invalid one (merged past
+      # the `changelog` check) stops the release here, with nothing pushed: fix
+      # the fragment on master, then use RECOVERY above.
+      # The title is used only when there is no fragment at all.
+      - name: Collect the changelog fragments
         if: steps.ver.outputs.release == 'true'
         env:
-          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          VER: ${{ steps.ver.outputs.version }}
         run: |
           set -euo pipefail
           PR_TITLE="$(jq -r .title "$RUNNER_TEMP/pr.json")"
-          H=.github/scripts/release-helpers.sh
-          VER="${{ steps.ver.outputs.version }}"
-          LEVEL="${{ steps.ver.outputs.level }}"
-          DATE="$(date -u +'%Y-%m-%d')"
-
-          # If the developer forgot to fill in [Unreleased], synthesize a single
-          # bullet from the real PR title so the release notes are never blank.
-          BODY="$("$H" unreleased-body < CHANGELOG.md | tr -d '[:space:]')"
-          if [ -z "$BODY" ]; then
-            case "$LEVEL" in
-              major|minor) HEADING="Added" ;;
-              *)           HEADING="Fixed" ;;
-            esac
-            echo "::warning::[Unreleased] was empty — synthesizing a bullet from the PR title."
-            "$H" roll-changelog "$VER" "$DATE" "$HEADING" "$PR_TITLE" < CHANGELOG.md > CHANGELOG.new
-          else
-            "$H" roll-changelog "$VER" "$DATE" < CHANGELOG.md > CHANGELOG.new
-          fi
-          mv CHANGELOG.new CHANGELOG.md
+          node tools/changelog/changelog.mjs release "$VER" \
+            --date "$(date -u +'%Y-%m-%d')" --fallback-title "$PR_TITLE"
 
       - name: Commit, tag and push
         if: steps.ver.outputs.release == 'true'
@@ -246,14 +240,15 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # Commit the CHANGELOG roll to master. Do NOT add a CI-skip token to
+          # Commit the changelog to master. Do NOT add a CI-skip token to
           # this message: the annotated tag below points at THIS commit, and
           # GitHub evaluates the skip token on the tag's target commit — a skip
           # token here silently suppresses the tag-triggered release.yml (the
           # exact failure this comment guards against). The master-branch push of
           # this commit therefore runs CI/Docker once per release; that
           # redundancy is acceptable and infrequent.
-          git add CHANGELOG.md
+          # -A records the deleted fragments too.
+          git add -A -- CHANGELOG.md changelog.d frontend/src/lib/changelog/releases.json
           git commit -m "chore(release): cut v$VER"
 
           # Build the annotated-tag message: PR title + body, plus machine
@@ -268,7 +263,7 @@ jobs:
 
           git tag -a "v$VER" -F .tagmsg
           # Both or neither: a changelog commit without its tag would make a
-          # re-run roll the changelog a second time.
+          # re-run find the version already recorded.
           git push --atomic origin master "v$VER"
 
           echo "### :rocket: Tagged v$VER" >> "$GITHUB_STEP_SUMMARY"

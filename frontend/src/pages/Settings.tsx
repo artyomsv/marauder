@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
 import { Check, Moon, Sun } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -282,14 +283,9 @@ function AboutCard() {
             >
               GitHub
             </a>
-            <a
-              href="https://github.com/artyomsv/marauder/blob/master/CHANGELOG.md"
-              className="text-primary underline-offset-4 hover:underline"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Changelog
-            </a>
+            <Link to="/changelog" className="text-primary underline-offset-4 hover:underline">
+              {t("changelog.title")}
+            </Link>
             <a
               href="https://github.com/artyomsv/marauder/blob/master/docs/ROADMAP.md"
               className="text-primary underline-offset-4 hover:underline"

@@ -488,6 +488,25 @@ const ru: Record<string, string> = {
   "common.loading": "Загрузка...",
   "common.justNow": "только что",
   "common.never": "никогда",
+
+  // Changelog page and the "What's new" dialog
+  "changelog.title": "Список изменений",
+  "changelog.blurb": "Что изменилось в каждой версии, сначала новые. Описания на английском.",
+  "changelog.whatsNew": "Что нового",
+  "changelog.releases.one": "версий: {count}",
+  "changelog.releases.other": "версий: {count}",
+  "changelog.group.added": "Добавлено",
+  "changelog.group.changed": "Изменено",
+  "changelog.group.security": "Безопасность",
+  "changelog.group.fixed": "Исправлено",
+  "changelog.more": "и ещё {count}",
+  "changelog.allChanges": "Все изменения",
+  "changelog.gotIt": "Понятно",
+  "changelog.close": "Закрыть",
+  "changelog.noChanges": "Нет изменений для пользователей",
+  "changelog.empty": "Записей пока нет",
+  "changelog.loadError": "Не удалось загрузить список изменений.",
+  "changelog.older": "Более ранние версии на GitHub",
 };
 
 export default ru;

@@ -98,6 +98,7 @@ func NewRouter(d Deps) http.Handler {
 		OIDC:    d.OIDC,
 		BaseURL: d.Cfg.PublicBaseURL,
 	}
+	changelogH := &handlers.Changelog{Store: d.Users, BaseURL: d.Cfg.PublicBaseURL, Log: d.Log}
 	topicsH := &handlers.Topics{
 		Creds:      d.Creds,
 		Topics:     d.Topics,
@@ -183,6 +184,8 @@ func NewRouter(d Deps) http.Handler {
 			r.Get("/auth/me", authH.Me)
 			r.Post("/events/ticket", sseH.Ticket)
 			r.Post("/auth/me/password", authH.ChangePassword)
+			r.Get("/auth/me/changelog-seen", changelogH.Seen)
+			r.Put("/auth/me/changelog-seen", changelogH.MarkSeen)
 			r.Get("/system/status", sysH.Status)
 			r.Get("/system/settings", settingsH.Get)
 			r.Get("/trackers/match", trackersH.Match)

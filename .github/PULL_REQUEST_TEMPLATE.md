@@ -44,7 +44,7 @@ reviewer can reproduce. -->
 
 ## Documentation
 
-- [ ] CHANGELOG.md updated under `[Unreleased]`
+- [ ] Changelog fragment added: `changelog.d/<type>-<slug>.md` (see `changelog.d/README.md`)
 - [ ] If you closed a roadmap item, you ticked it in `docs/ROADMAP.md`
 - [ ] If you added a new public type/function, it has a doc comment
       that explains *why* it exists, not just *what* it is

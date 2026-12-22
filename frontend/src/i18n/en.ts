@@ -491,6 +491,25 @@ const en: Record<string, string> = {
   "common.loading": "Loading...",
   "common.justNow": "just now",
   "common.never": "never",
+
+  // Changelog page and the "What's new" dialog
+  "changelog.title": "Changelog",
+  "changelog.blurb": "What changed in each release, newest first.",
+  "changelog.whatsNew": "What's new",
+  "changelog.releases.one": "{count} release",
+  "changelog.releases.other": "{count} releases",
+  "changelog.group.added": "Added",
+  "changelog.group.changed": "Changed",
+  "changelog.group.security": "Security",
+  "changelog.group.fixed": "Fixed",
+  "changelog.more": "and {count} more",
+  "changelog.allChanges": "All changes",
+  "changelog.gotIt": "Got it",
+  "changelog.close": "Close",
+  "changelog.noChanges": "No user-facing changes",
+  "changelog.empty": "No releases recorded yet",
+  "changelog.loadError": "The changelog could not be loaded.",
+  "changelog.older": "Older releases on GitHub",
 };
 
 export default en;
