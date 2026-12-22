@@ -87,3 +87,22 @@ test('reads a path that is not ASCII as it is', () => {
   assert.equal(isCounted(changes[0].path), false);
   assert.deepEqual(parseNameStatus(''), []);
 });
+
+test('a renamed fragment is not a new one', () => {
+  const changes = parseNameStatus('M\0backend/a.go\0R100\0changelog.d/fixed-a.md\0changelog.d/fixed-b.md\0');
+  assert.deepEqual(changes[1], { status: 'R', from: 'changelog.d/fixed-a.md', path: 'changelog.d/fixed-b.md' });
+  assert.equal(gate(changes).ok, false);
+  // A file from elsewhere that becomes a fragment is a new fragment.
+  assert.equal(gate(parseNameStatus('M\0backend/a.go\0R090\0docs/a.md\0changelog.d/fixed-b.md\0')).ok, true);
+});
+
+test('a rename counts when either side ships', () => {
+  assert.equal(gate(parseNameStatus('R100\0backend/a.go\0docs/a.txt\0')).ok, false);
+  assert.equal(gate(parseNameStatus('R100\0docs/a.txt\0backend/a.go\0')).ok, false);
+  assert.equal(gate(parseNameStatus('R100\0docs/a.txt\0docs/b.txt\0')).ok, true);
+});
+
+test('a backslash is part of a file name, not a separator', () => {
+  assert.equal(isCounted('docs\\a.txt'), true);
+  assert.equal(gate([change('M', 'frontend/src/App.tsx'), change('A', 'changelog.d\\fixed-a.md')]).ok, false);
+});

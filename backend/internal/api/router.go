@@ -98,7 +98,7 @@ func NewRouter(d Deps) http.Handler {
 		OIDC:    d.OIDC,
 		BaseURL: d.Cfg.PublicBaseURL,
 	}
-	changelogH := &handlers.Changelog{Store: d.Users, BaseURL: d.Cfg.PublicBaseURL}
+	changelogH := &handlers.Changelog{Store: d.Users, BaseURL: d.Cfg.PublicBaseURL, Log: d.Log}
 	topicsH := &handlers.Topics{
 		Creds:      d.Creds,
 		Topics:     d.Topics,

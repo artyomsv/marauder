@@ -47,6 +47,14 @@ describe("groupEntries", () => {
     const groups = groupEntries([release("1.0.1", ["fixed", "F"]), release("1.0.0", ["fixed", "F"])]);
     expect(groups[0].entries).toHaveLength(1);
   });
+
+  it("keeps the refs of every entry with the same headline, each once", () => {
+    const entry = (...refs: string[]) => ({ type: "fixed" as const, headline: "F", refs });
+    const groups = groupEntries([
+      { version: "1.0.0", date: "1970-01-01", entries: [entry("a/b#1", "a/b#2"), entry("a/b#2", "a/b#3")] },
+    ]);
+    expect(groups[0].entries).toEqual([entry("a/b#1", "a/b#2", "a/b#3")]);
+  });
 });
 
 describe("decideWhatsNew", () => {

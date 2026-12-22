@@ -68,7 +68,7 @@ node tools/changelog/changelog.mjs validate
 ## The check
 
 The CI job `changelog` validates every fragment and, on a pull request, refuses a diff that changes
-shipped code without ADDING a fragment. Changes that need none: `docs/`, `techdebt/`, `tools/`,
+shipped code without ADDING a fragment. A renamed or edited one is not new. Changes that need none: `docs/`, `techdebt/`, `tools/`,
 `site/`, `.github/` and other dot-directories, any `*.md`, tests and test helpers. The full list is
 `UNCOUNTED` in `tools/changelog/changelog.mjs`.
 

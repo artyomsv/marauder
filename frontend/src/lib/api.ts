@@ -33,7 +33,16 @@ export class ApiError extends Error {
 // across multiple parallel requests (e.g. dashboard opens 5 queries
 // simultaneously, all 5 see expired access tokens), only ONE refresh
 // call should hit the server — the others wait on this promise.
-let refreshInFlight: Promise<boolean> | null = null;
+// It belongs to one session: a request of the next user must not wait on it.
+let refreshInFlight: { session: number; promise: Promise<boolean> } | null = null;
+
+// Counts sign-outs. A request that started before one must not refresh, retry
+// or sign out the user who signed in after it. The refresh token cannot tell
+// sessions apart, because every refresh replaces it.
+let session = 0;
+useAuthStore.subscribe((state, previous) => {
+  if (previous.accessToken && !state.accessToken) session++;
+});
 
 // Path prefixes that must NEVER trigger the 401 → refresh → retry
 // dance. /auth/refresh would loop on itself, /auth/login should bubble
@@ -41,12 +50,13 @@ let refreshInFlight: Promise<boolean> | null = null;
 const NO_REFRESH_PATHS = ["/auth/refresh", "/auth/login", "/auth/logout"];
 
 async function tryRefresh(): Promise<boolean> {
-  if (refreshInFlight) return refreshInFlight;
+  if (refreshInFlight?.session === session) return refreshInFlight.promise;
 
   const refreshToken = useAuthStore.getState().refreshToken;
   if (!refreshToken) return false;
 
-  refreshInFlight = (async () => {
+  const startedIn = session;
+  const promise = (async () => {
     try {
       const resp = await fetch(API_BASE + "/auth/refresh", {
         method: "POST",
@@ -55,16 +65,18 @@ async function tryRefresh(): Promise<boolean> {
       });
       if (!resp.ok) return false;
       const tokens = (await resp.json()) as TokenPair;
+      if (session !== startedIn) return false;
       useAuthStore.getState().setTokens(tokens);
       return true;
     } catch {
       return false;
     } finally {
-      refreshInFlight = null;
+      if (refreshInFlight?.session === startedIn) refreshInFlight = null;
     }
   })();
+  refreshInFlight = { session: startedIn, promise };
 
-  return refreshInFlight;
+  return promise;
 }
 
 async function request<T>(
@@ -73,6 +85,7 @@ async function request<T>(
   body?: unknown,
   opts: { auth?: boolean; _retried?: boolean } = { auth: true },
 ): Promise<T> {
+  const startedIn = session;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
@@ -95,14 +108,15 @@ async function request<T>(
     resp.status === 401 &&
     isAuthed &&
     !opts._retried &&
+    session === startedIn &&
     !NO_REFRESH_PATHS.some((p) => path.startsWith(p));
 
   if (shouldHandle401) {
     const refreshed = await tryRefresh();
-    if (refreshed) {
+    if (refreshed && session === startedIn) {
       return request<T>(method, path, body, { ...opts, _retried: true });
     }
-    useAuthStore.getState().logout();
+    if (session === startedIn) useAuthStore.getState().logout();
     // Fall through and surface the original 401 to the caller — the
     // route guard reacts to the cleared store and navigates away.
   }

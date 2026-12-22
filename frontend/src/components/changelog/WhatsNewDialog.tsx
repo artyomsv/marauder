@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useMatch } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
@@ -23,12 +23,13 @@ type Shown = Extract<WhatsNewDecision, { kind: "show" }>;
  * and the stored marker are both known; while the marker cannot be read,
  * nothing is shown and nothing is written.
  *
- * Every way to close it records the newest release as seen. A press outside
+ * Every way to close it records the newest release as seen; for "All changes"
+ * the changelog page does that. A press outside
  * does not close it, so a stray click cannot spend the one showing.
  */
 export function WhatsNewDialog() {
   const t = useT();
-  const { pathname } = useLocation();
+  const onChangelogPage = useMatch("/changelog") !== null;
   const { data: releases } = useChangelogReleases();
   const { data: marker } = useChangelogSeen();
   const markSeen = useMarkChangelogSeen();
@@ -40,11 +41,11 @@ export function WhatsNewDialog() {
     if (decided.current || !releases || !marker) return;
     decided.current = true;
     // The changelog page shows the same news and records it as seen itself.
-    if (pathname === "/changelog") return;
+    if (onChangelogPage) return;
     const decision = decideWhatsNew({ seen: marker.version, releases });
     if (decision.kind === "mark") void markSeen(decision.version);
     if (decision.kind === "show") setShown(decision);
-  }, [releases, marker, pathname, markSeen]);
+  }, [releases, marker, onChangelogPage, markSeen]);
 
   if (!shown) return null;
 
@@ -94,7 +95,8 @@ export function WhatsNewDialog() {
           </div>
           <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border/60 p-4">
             <Button asChild variant="ghost">
-              <Link to="/changelog" onClick={close}>
+              {/* The page records the release as seen itself. */}
+              <Link to="/changelog" onClick={() => setShown(null)}>
                 {t("changelog.allChanges")}
               </Link>
             </Button>

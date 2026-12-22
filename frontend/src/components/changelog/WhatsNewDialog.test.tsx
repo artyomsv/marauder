@@ -1,3 +1,4 @@
+import { useEffect, useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -6,6 +7,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { api } from "@/lib/api";
 import { loadReleases, type ChangelogRelease } from "@/lib/changelog/whats-new";
+import { useChangelogReleases, useChangelogSeen } from "@/lib/hooks/useChangelog";
+import { ChangelogPage } from "@/pages/Changelog";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 
 vi.mock("@/lib/api", async () => {
@@ -39,24 +42,33 @@ const RELEASES: ChangelogRelease[] = [
   },
 ];
 
-function renderDialog(path = "/") {
+/**
+ * Says SETTLED one render after both queries ended. It stands after the dialog,
+ * so its effect runs after the dialog's in the same commit: what the dialog
+ * decided is on the screen by then.
+ */
+function Settled() {
+  const releases = useChangelogReleases();
+  const seen = useChangelogSeen();
+  const ended = !releases.isPending && !seen.isPending;
+  const [settled, setSettled] = useState(false);
+  useEffect(() => setSettled(ended), [ended]);
+  return settled ? <div>SETTLED</div> : null;
+}
+
+function renderDialog(path = "/", page: ReactNode = <div>CHANGELOG PAGE</div>) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/changelog" element={<div>CHANGELOG PAGE</div>} />
+          <Route path="/changelog" element={page} />
           <Route path="*" element={<div>HOME</div>} />
         </Routes>
         <WhatsNewDialog />
+        <Settled />
       </MemoryRouter>
     </QueryClientProvider>,
   );
-}
-
-/** Lets the two queries and the effect that follows them settle. */
-async function settle() {
-  await waitFor(() => expect(api.get).toHaveBeenCalledWith(SEEN));
-  await new Promise((resolve) => setTimeout(resolve, 20));
 }
 
 describe("WhatsNewDialog", () => {
@@ -91,13 +103,13 @@ describe("WhatsNewDialog", () => {
     expect(api.put).toHaveBeenCalledExactlyOnceWith(SEEN, { version: "1.38.0" });
   });
 
-  it("All changes opens the changelog page and records the release", async () => {
+  it("All changes opens the changelog page, which records the release once", async () => {
     const user = userEvent.setup();
-    renderDialog();
+    renderDialog("/", <ChangelogPage />);
     await user.click(await screen.findByRole("link", { name: "All changes" }));
-    expect(screen.getByText("CHANGELOG PAGE")).toBeInTheDocument();
+    expect(await screen.findByRole("article", { name: "1.38.0" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(api.put).toHaveBeenCalledWith(SEEN, { version: "1.38.0" });
+    expect(api.put).toHaveBeenCalledExactlyOnceWith(SEEN, { version: "1.38.0" });
   });
 
   it("stays open on a press outside", async () => {
@@ -127,7 +139,7 @@ describe("WhatsNewDialog", () => {
   it("shows nothing when the newest release was already seen", async () => {
     vi.mocked(api.get).mockResolvedValue({ version: "1.38.0" });
     renderDialog();
-    await settle();
+    await screen.findByText("SETTLED");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(api.put).not.toHaveBeenCalled();
   });
@@ -135,14 +147,14 @@ describe("WhatsNewDialog", () => {
   it("shows and records nothing when the marker cannot be read", async () => {
     vi.mocked(api.get).mockRejectedValue(new Error("TEST"));
     renderDialog();
-    await settle();
+    await screen.findByText("SETTLED");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(api.put).not.toHaveBeenCalled();
   });
 
-  it("does not open over the changelog page", async () => {
-    renderDialog("/changelog");
-    await settle();
+  it.each(["/changelog", "/changelog/"])("does not open over the changelog page at %s", async (path) => {
+    renderDialog(path);
+    await screen.findByText("SETTLED");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

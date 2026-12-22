@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -158,4 +158,51 @@ test('the release command passes the date and the title on', () => {
   assert.match(read(root, 'CHANGELOG.md'), /## \[1\.0\.0\] - 1970-01-01\n\n- TEST title/);
   assert.equal(main(['release', '1.0.0'], root), 1);
   assert.equal(main(['release'], root), 2);
+});
+
+test('a version that a note mentions is not a recorded release', () => {
+  const root = repo({ 'internal-a.md': '- TEST the heading `## [1.1.0]`.\n' });
+  release(root, '1.0.0', '1970-01-01');
+  release(root, '1.1.0', '1970-01-02');
+  assert.deepEqual(json(root).releases.map((r) => r.version), ['1.1.0', '1.0.0']);
+});
+
+test('refuses a version part that the app cannot record', () => {
+  assert.match(problemsOf(() => release(repo({}), '1.0.1000000', '1970-01-01')), /at most 6/);
+});
+
+test('keeps an indented first line indented', () => {
+  const root = repo({ 'internal-a.md': '\n    ## TEST code\n\n- TEST after.\n' });
+  release(root, '1.0.0', '1970-01-01');
+  assert.match(read(root, 'CHANGELOG.md'), /### Internal\n\n {4}## TEST code\n\n- TEST after\./);
+});
+
+test('refuses a changelog.d that is a link', () => {
+  const root = repo({});
+  const outside = repo({ 'added-a.md': fragment('TEST added') });
+  fs.rmSync(path.join(root, 'changelog.d'), { recursive: true });
+  fs.symlinkSync(path.join(outside, 'changelog.d'), path.join(root, 'changelog.d'), 'junction');
+  assert.match(problemsOf(() => release(root, '1.0.0', '1970-01-01')), /changelog\.d is not a directory/);
+  assert.equal(fs.existsSync(path.join(outside, 'changelog.d', 'added-a.md')), true);
+});
+
+test('puts every file back when a write or a delete fails, so it can run again', () => {
+  for (const [method, target] of [['writeFileSync', 'CHANGELOG.md'], ['unlinkSync', 'fixed-b.md']]) {
+    const root = repo({ 'added-a.md': fragment('TEST added'), 'fixed-b.md': fragment('TEST fixed') });
+    const files = ['CHANGELOG.md', 'frontend/src/lib/changelog/releases.json', 'changelog.d/added-a.md', 'changelog.d/fixed-b.md'];
+    const before = files.map((f) => read(root, f));
+    const real = fs[method];
+    const failing = mock.method(fs, method, (file, ...rest) => {
+      if (path.basename(file) === target) throw new Error('TEST refused');
+      return real(file, ...rest);
+    });
+    try {
+      assert.throws(() => release(root, '1.0.0', '1970-01-01'), /TEST refused/);
+    } finally {
+      failing.mock.restore();
+    }
+    assert.deepEqual(files.map((f) => read(root, f)), before, method);
+    release(root, '1.0.0', '1970-01-01');
+    assert.equal(json(root).releases[0].entries.length, 2);
+  }
 });

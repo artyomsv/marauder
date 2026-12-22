@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 
 	"github.com/google/uuid"
+	"github.com/rs/zerolog"
 
 	"github.com/artyomsv/marauder/backend/internal/db/repo"
 	"github.com/artyomsv/marauder/backend/internal/problem"
@@ -16,6 +18,9 @@ import (
 // changelogVersion is a release version, X.Y.Z. The CHECK constraint of
 // migration 0028 has the same rule.
 var changelogVersion = regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$`)
+
+// changelogBodyLimit is far above the only valid body, one short version.
+const changelogBodyLimit = 1 << 10
 
 // changelogStore is the consumer seam over *repo.Users.
 type changelogStore interface {
@@ -31,10 +36,15 @@ type changelogStore interface {
 type Changelog struct {
 	Store   changelogStore
 	BaseURL string
+	Log     zerolog.Logger
 }
 
-type changelogSeen struct {
+type changelogSeenView struct {
 	// Version is empty while nothing is recorded for the user.
+	Version string `json:"version"`
+}
+
+type markChangelogSeenReq struct {
 	Version string `json:"version"`
 }
 
@@ -51,10 +61,11 @@ func (h *Changelog) Seen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		problem.Write(w, r, h.BaseURL, problem.ErrInternal("changelog seen: "+err.Error()))
+		h.Log.Error().Err(err).Str("user_id", uid.String()).Msg("read changelog marker failed")
+		problem.Write(w, r, h.BaseURL, problem.ErrInternal("could not read the changelog marker"))
 		return
 	}
-	writeJSON(w, http.StatusOK, changelogSeen{Version: version})
+	writeJSON(w, http.StatusOK, changelogSeenView{Version: version})
 }
 
 // MarkSeen handles PUT /auth/me/changelog-seen. The stored version only moves
@@ -65,8 +76,14 @@ func (h *Changelog) MarkSeen(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, h.BaseURL, perr)
 		return
 	}
-	var req changelogSeen
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	var req markChangelogSeenReq
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, changelogBodyLimit))
+	if err := dec.Decode(&req); err != nil {
+		problem.Write(w, r, h.BaseURL, problem.ErrBadRequest("invalid JSON"))
+		return
+	}
+	// Decode stops after the first value: anything that follows it is refused.
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		problem.Write(w, r, h.BaseURL, problem.ErrBadRequest("invalid JSON"))
 		return
 	}
@@ -75,7 +92,8 @@ func (h *Changelog) MarkSeen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.Store.MarkChangelogSeen(r.Context(), uid, req.Version); err != nil {
-		problem.Write(w, r, h.BaseURL, problem.ErrInternal("mark changelog seen: "+err.Error()))
+		h.Log.Error().Err(err).Str("user_id", uid.String()).Msg("write changelog marker failed")
+		problem.Write(w, r, h.BaseURL, problem.ErrInternal("could not record the changelog marker"))
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

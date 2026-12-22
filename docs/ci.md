@@ -133,13 +133,14 @@ Triggered by a `v*` tag push. Builds, signs, and ships everything.
 
 ```bash
 # Normally nothing: auto-release.yml does this on a feat/fix/perf merge.
-# By hand, from an up-to-date master:
+# By hand, from an up-to-date master. X.Y.Z is the next version, higher than
+# the newest section of CHANGELOG.md:
 # 1. Collect the changelog fragments.
-node tools/changelog/changelog.mjs release 1.1.0
+node tools/changelog/changelog.mjs release X.Y.Z
 # 2. Commit CHANGELOG.md, changelog.d/ and
 #    frontend/src/lib/changelog/releases.json, push, wait for CI green.
-git tag -a v1.1.0 -m "Marauder v1.1.0"
-git push origin v1.1.0
+git tag -a vX.Y.Z -m "Marauder vX.Y.Z"
+git push origin vX.Y.Z
 # 3. Watch release.yml run. It produces the GHCR images and a
 #    GitHub Release within ~10 minutes.
 ```
@@ -150,7 +151,7 @@ git push origin v1.1.0
 |---|---|
 | Multi-arch build slow / red | Most often QEMU-related. Re-run the workflow; if it's flaky, drop arm64 from the matrix temporarily |
 | cosign sign red | Check the workflow's `id-token: write` permission is set (it is in our config) |
-| CHANGELOG section not found | Run `node tools/changelog/changelog.mjs release 1.1.0` before you tag. The awk extractor matches on `## [1.1.0]` |
+| CHANGELOG section not found | Run `node tools/changelog/changelog.mjs release X.Y.Z` before you tag. The awk extractor matches on `## [X.Y.Z]` |
 
 ---
 

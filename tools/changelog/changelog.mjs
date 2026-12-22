@@ -150,7 +150,8 @@ export function parseFragment(fileName, text) {
   for (const line of bodyLines) {
     if (HEADING.test(line)) fail(`the body holds a heading: ${line.trim()}`);
   }
-  const body = bodyLines.join('\n').trim();
+  // Only blank lines go: the indentation of the first line can be what keeps it from being a heading.
+  const body = bodyLines.join('\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd();
   if (type === 'internal' && body === '') fail('an internal fragment needs a body');
 
   if (problems.length) throw new ChangelogError(problems);
@@ -160,7 +161,10 @@ export function parseFragment(fileName, text) {
 /** Every fragment in `<root>/changelog.d`, sorted by file name. Throws a ChangelogError listing every problem. */
 export function readFragments(root) {
   const dir = path.join(root, FRAGMENT_DIR);
-  if (!fs.existsSync(dir)) return [];
+  const own = fs.lstatSync(dir, { throwIfNoEntry: false });
+  if (!own) return [];
+  // A symlink here would let the release delete files outside the repository.
+  if (!own.isDirectory()) throw new ChangelogError([`${FRAGMENT_DIR} is not a directory`]);
   const problems = [];
   const fragments = [];
   const found = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
@@ -187,32 +191,31 @@ export function readFragments(root) {
   return fragments;
 }
 
-/** Whether a change to this repository-relative path needs a fragment. */
+/** Whether a change to this repository-relative path, as git writes it, needs a fragment. */
 export function isCounted(filePath) {
-  const p = filePath.replace(/\\/g, '/');
-  return !UNCOUNTED.some((pattern) => pattern.test(p));
+  return !UNCOUNTED.some((pattern) => pattern.test(filePath));
 }
 
 function isFragmentPath(filePath) {
-  const p = filePath.replace(/\\/g, '/');
-  if (!p.startsWith(FRAGMENT_DIR + '/')) return false;
-  const rest = p.slice(FRAGMENT_DIR.length + 1);
+  if (!filePath.startsWith(FRAGMENT_DIR + '/')) return false;
+  const rest = filePath.slice(FRAGMENT_DIR.length + 1);
   return !rest.includes('/') && fragmentName(rest) !== null;
 }
 
 /**
  * The pull request gate. A pull request whose diff holds a counted file must ADD a fragment; a
- * fragment that was only modified, or deleted, does not count.
+ * fragment that was only modified, renamed or deleted does not count.
  *
- * @param {{status: string, path: string}[]} changes `git diff --name-status --no-renames` lines
+ * @param {{status: string, path: string, from?: string}[]} changes from parseNameStatus
  * @returns {{ok: boolean, reason: string}}
  */
 export function gate(changes) {
-  const counted = changes.filter((c) => isCounted(c.path));
+  const counted = changes.flatMap((c) => (c.from ? [c.from, c.path] : [c.path])).filter(isCounted);
   if (counted.length === 0) return { ok: true, reason: 'no changed file needs a fragment' };
-  const added = changes.filter((c) => c.status === 'A' && isFragmentPath(c.path));
+  const added = changes.filter((c) => isFragmentPath(c.path)
+    && (c.status === 'A' || (c.status === 'R' && !isFragmentPath(c.from))));
   if (added.length > 0) return { ok: true, reason: `adds ${added.map((c) => c.path).join(', ')}` };
-  const shown = counted.slice(0, 10).map((c) => `  ${c.path}`).join('\n');
+  const shown = counted.slice(0, 10).map((p) => `  ${p}`).join('\n');
   const more = counted.length > 10 ? `\n  and ${counted.length - 10} more` : '';
   return {
     ok: false,
@@ -256,7 +259,8 @@ const SECTION_TITLES = {
   security: 'Security',
   internal: 'Internal',
 };
-const VERSION = /^([0-9]+)\.([0-9]+)\.([0-9]+)$/;
+// The same limits as the marker API and migration 0028: the app must be able to record every release.
+const VERSION = /^([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})$/;
 const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 
 /** The three numbers of an `X.Y.Z` version, or null. */
@@ -294,6 +298,11 @@ function newestSection(changelog) {
   return /^## \[([0-9]+\.[0-9]+\.[0-9]+)\]/m.exec(changelog)?.[1];
 }
 
+/** Whether CHANGELOG.md has a section of this version. A version that a note only mentions is not one. */
+function hasSection(changelog, version) {
+  return changelog.split('\n').some((line) => line.startsWith(`## [${version}]`));
+}
+
 /** A pull request title as one safe line. The title is text that anyone can write. */
 function oneLine(title) {
   return title.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
@@ -321,7 +330,8 @@ function renderSection(version, date, fragments, fallbackTitle) {
 
 /**
  * Writes the release of `version` into CHANGELOG.md and releases.json and deletes the fragments.
- * Validates everything before it writes anything.
+ * Validates everything before it writes anything, and puts every file back when a write fails, so the
+ * same command can run again.
  *
  * `fallbackTitle` is the merged pull request's title. It is used only when there is no fragment at all,
  * which the gate prevents for shipped code: a merge that needed none (a `fix:` that touches only CI), or
@@ -329,13 +339,13 @@ function renderSection(version, date, fragments, fallbackTitle) {
  * CHANGELOG.md. It does not go into releases.json: it is written for reviewers, not for users.
  */
 export function release(root, version, date, fallbackTitle = '') {
-  if (!parseVersion(version)) throw new ChangelogError([`the version "${version}" is not X.Y.Z (digits only)`]);
+  if (!parseVersion(version)) throw new ChangelogError([`the version "${version}" is not X.Y.Z (digits only, at most 6 each)`]);
   if (!DATE.test(date)) throw new ChangelogError([`the date "${date}" is not YYYY-MM-DD`]);
   const fragments = readFragments(root);
   const releases = readReleases(root);
   const changelog = readChangelog(root);
   // Releases before the fragments are in CHANGELOG.md only, so both files say what is recorded.
-  if (releases.some((r) => r.version === version) || changelog.includes(`## [${version}]`)) {
+  if (releases.some((r) => r.version === version) || hasSection(changelog, version)) {
     throw new ChangelogError([`${version} is already recorded`]);
   }
   for (const newest of [releases[0]?.version, newestSection(changelog)]) {
@@ -354,9 +364,43 @@ export function release(root, version, date, fallbackTitle = '') {
   const nextChangelog = `${changelog.slice(0, at)}\n\n${section}${changelog.slice(at).replace(/^\n+/, '\n')}`;
 
   fs.mkdirSync(path.dirname(path.join(root, RELEASES_FILE)), { recursive: true });
-  fs.writeFileSync(path.join(root, RELEASES_FILE), `${JSON.stringify({ releases: nextReleases }, null, 2)}\n`);
-  fs.writeFileSync(path.join(root, CHANGELOG_FILE), nextChangelog.replace(/\n+$/, '\n'));
-  for (const f of fragments) fs.unlinkSync(path.join(root, FRAGMENT_DIR, f.file));
+  const fragmentFiles = fragments.map((f) => path.join(root, FRAGMENT_DIR, f.file));
+  const releasesFile = path.join(root, RELEASES_FILE);
+  const changelogFile = path.join(root, CHANGELOG_FILE);
+  const before = [releasesFile, changelogFile, ...fragmentFiles].map((file) => ({ file, content: readIfThere(file) }));
+  try {
+    fs.writeFileSync(releasesFile, `${JSON.stringify({ releases: nextReleases }, null, 2)}\n`);
+    fs.writeFileSync(changelogFile, nextChangelog.replace(/\n+$/, '\n'));
+    for (const file of fragmentFiles) fs.unlinkSync(file);
+  } catch (e) {
+    restore(before, e);
+    throw e;
+  }
+}
+
+function readIfThere(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
+/** Puts files back after `cause`. Throws a ChangelogError that names the ones it could not put back. */
+function restore(before, cause) {
+  const problems = [];
+  for (const { file, content } of before) {
+    try {
+      // A file that still has its content is left alone: it can be the one that refuses a write.
+      if (readIfThere(file) === content) continue;
+      if (content === null) fs.unlinkSync(file);
+      else fs.writeFileSync(file, content);
+    } catch (e) {
+      problems.push(`could not put ${file} back (${e.message}): use git restore`);
+    }
+  }
+  if (problems.length) throw new ChangelogError([`the release failed: ${cause.message}`, ...problems]);
 }
 
 class UsageError extends Error {}
@@ -375,18 +419,23 @@ function required(args, name) {
 }
 
 /**
- * The changes in `git diff --name-status --no-renames -z` output: status and path in turn, each ended by
- * a NUL. Without -z git quotes and escapes a path that is not ASCII, and no path rule would match it.
+ * The changes in `git diff --name-status --find-renames -z` output: a status and its path, each ended by a
+ * NUL; a rename has the old path before the new one. Without -z git quotes and escapes a path that is
+ * not ASCII, and no path rule would match it.
  */
 export function parseNameStatus(out) {
   const fields = out.split('\0');
   const changes = [];
-  for (let i = 0; i + 1 < fields.length; i += 2) changes.push({ status: fields[i].charAt(0), path: fields[i + 1] });
+  for (let i = 0; i + 1 < fields.length;) {
+    const status = fields[i++].charAt(0);
+    if (status === 'R') changes.push({ status, from: fields[i++], path: fields[i++] });
+    else changes.push({ status, path: fields[i++] });
+  }
   return changes;
 }
 
 function diffChanges(base, head) {
-  const out = execFileSync('git', ['diff', '--name-status', '--no-renames', '-z', `${base}...${head}`], { encoding: 'utf8' });
+  const out = execFileSync('git', ['diff', '--name-status', '--find-renames', '-z', `${base}...${head}`], { encoding: 'utf8' });
   return parseNameStatus(out);
 }
 

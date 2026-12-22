@@ -73,15 +73,15 @@ export function compareVersions(a: string, b: string): number | null {
   return 0;
 }
 
-/** Added, Changed (with deprecated and removed), Security, Fixed; each headline once. */
+/** Added, Changed (with deprecated and removed), Security, Fixed; each headline once, with the refs of all its entries. */
 export function groupEntries(releases: ChangelogRelease[]): EntryGroup[] {
   const all = releases.flatMap((r) => r.entries);
   return GROUP_ORDER.map((key) => {
     const byHeadline = new Map<string, ChangelogEntry>();
     for (const entry of all) {
-      if (GROUP_OF[entry.type] === key && !byHeadline.has(entry.headline)) {
-        byHeadline.set(entry.headline, entry);
-      }
+      if (GROUP_OF[entry.type] !== key) continue;
+      const refs = [...(byHeadline.get(entry.headline)?.refs ?? []), ...entry.refs];
+      byHeadline.set(entry.headline, { ...entry, refs: [...new Set(refs)] });
     }
     return { key, entries: [...byHeadline.values()] };
   }).filter((g) => g.entries.length > 0);
