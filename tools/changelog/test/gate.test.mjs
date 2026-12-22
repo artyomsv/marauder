@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gate, isCounted } from '../changelog.mjs';
+import { gate, isCounted, parseNameStatus } from '../changelog.mjs';
 
 const change = (status, path) => ({ status, path });
 
@@ -79,4 +79,11 @@ test('shipped files count, everything else does not', () => {
     '.codespire.d/deploy.md',
     'CLAUDE.md',
   ]) assert.equal(isCounted(p), false, p);
+});
+
+test('reads a path that is not ASCII as it is', () => {
+  const changes = parseNameStatus('M\0docs/руководство.md\0A\0frontend/src/a b.ts\0');
+  assert.deepEqual(changes, [change('M', 'docs/руководство.md'), change('A', 'frontend/src/a b.ts')]);
+  assert.equal(isCounted(changes[0].path), false);
+  assert.deepEqual(parseNameStatus(''), []);
 });

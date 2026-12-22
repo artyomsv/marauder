@@ -26,14 +26,17 @@ export function useChangelogSeen() {
 /**
  * Records a release as seen. A failure is neither shown nor retried: the only
  * result is that the dialog opens again on the next page load.
+ *
+ * The cache is written before the request, not after it: an answer that arrives
+ * after a sign-out would put this user's marker into the next user's cache.
  */
 export function useMarkChangelogSeen() {
   const client = useQueryClient();
   return useCallback(
     async (version: string) => {
+      client.setQueryData<ChangelogSeen>(QK.changelogSeen, { version });
       try {
         await api.put("/auth/me/changelog-seen", { version });
-        client.setQueryData<ChangelogSeen>(QK.changelogSeen, { version });
       } catch {
         // See above.
       }

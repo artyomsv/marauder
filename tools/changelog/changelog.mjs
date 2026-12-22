@@ -163,15 +163,16 @@ export function readFragments(root) {
   if (!fs.existsSync(dir)) return [];
   const problems = [];
   const fragments = [];
-  for (const fileName of fs.readdirSync(dir).sort()) {
+  const found = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
+  for (const item of found) {
+    const fileName = item.name;
     if (fileName === 'README.md') continue;
     const full = path.join(dir, fileName);
-    const stat = fs.lstatSync(full);
-    if (stat.isSymbolicLink()) {
+    if (item.isSymbolicLink()) {
       problems.push(`${FRAGMENT_DIR}/${fileName}: a symlink is not a fragment`);
       continue;
     }
-    if (!stat.isFile()) {
+    if (!item.isFile()) {
       problems.push(`${FRAGMENT_DIR}/${fileName}: only fragment files belong here`);
       continue;
     }
@@ -231,9 +232,13 @@ export function newFragment(root, type, slug, headline, refs) {
   else text = `---\nheadline: ${headline ?? ''}\n${refs ? `refs: ${refs}\n` : ''}---\n`;
   parseFragment(fileName, text);
   const full = path.join(root, FRAGMENT_DIR, fileName);
-  if (fs.existsSync(full)) throw new ChangelogError([`${FRAGMENT_DIR}/${fileName}: already exists`]);
   fs.mkdirSync(path.dirname(full), { recursive: true });
-  fs.writeFileSync(full, text);
+  try {
+    fs.writeFileSync(full, text, { flag: 'wx' });
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+    throw new ChangelogError([`${FRAGMENT_DIR}/${fileName}: already exists`]);
+  }
   return full;
 }
 
@@ -369,12 +374,20 @@ function required(args, name) {
   return value;
 }
 
+/**
+ * The changes in `git diff --name-status --no-renames -z` output: status and path in turn, each ended by
+ * a NUL. Without -z git quotes and escapes a path that is not ASCII, and no path rule would match it.
+ */
+export function parseNameStatus(out) {
+  const fields = out.split('\0');
+  const changes = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) changes.push({ status: fields[i].charAt(0), path: fields[i + 1] });
+  return changes;
+}
+
 function diffChanges(base, head) {
-  const out = execFileSync('git', ['diff', '--name-status', '--no-renames', `${base}...${head}`], { encoding: 'utf8' });
-  return out.split('\n').filter((l) => l.trim() !== '').map((line) => {
-    const [status, ...rest] = line.split('\t');
-    return { status: status.charAt(0), path: rest.join('\t') };
-  });
+  const out = execFileSync('git', ['diff', '--name-status', '--no-renames', '-z', `${base}...${head}`], { encoding: 'utf8' });
+  return parseNameStatus(out);
 }
 
 export function main(argv, root = process.cwd()) {
