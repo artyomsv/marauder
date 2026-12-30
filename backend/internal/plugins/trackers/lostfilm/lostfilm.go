@@ -205,7 +205,10 @@ func (p *plugin) Check(ctx context.Context, topic *domain.Topic, creds *domain.T
 	// off it — a mid-season "start from S05E01" floor would then silently
 	// skip S05E01–E03 because Check never sees them. The seasons page lists
 	// every released episode, matching what the add-form catalog offered.
-	pageURL := p.seasonsURL(topic.URL)
+	pageURL, err := p.seasonsURL(topic.URL)
+	if err != nil {
+		return nil, err
+	}
 	body, err := p.fetch(ctx, pageURL, creds)
 	if err != nil {
 		return nil, err
