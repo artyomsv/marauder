@@ -3,6 +3,7 @@ package lostfilm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -38,7 +39,10 @@ const (
 // urlPattern is host-agnostic; CanParse gates the captured host against the
 // known + admin-configured domain allowlist (the SSRF barrier — see
 // registry.DomainAllowed). Group 1 is the host, group 2 is the slug.
-var urlPattern = regexp.MustCompile(`^https?://(?:www\.)?([^/]+)/series/([^/]+)/?`)
+// The slug stops at ? and #: a shared link such as /series/sample-series?ref=sq must
+// not put "/seasons" inside the query, where the site ignores it and serves
+// the landing page with only the newest episodes.
+var urlPattern = regexp.MustCompile(`^https?://(?:www\.)?([^/]+)/series/([^/?#]+)/?`)
 
 // knownDomains is the compiled-in set of LostFilm mirrors. Combined with
 // admin-configured custom domains (via the resolver) it forms the runtime
@@ -291,11 +295,11 @@ func (p *plugin) fetchURL(ctx context.Context, target string, sess *forumcommon.
 // triples by season. No credentials needed — the catalog is public; only
 // the .torrent links are gated.
 func (p *plugin) SeasonCatalog(ctx context.Context, rawURL string) ([]registry.Season, error) {
-	m := urlPattern.FindStringSubmatch(rawURL)
-	if m == nil {
-		return nil, fmt.Errorf("lostfilm: not a series URL: %s", rawURL)
+	pageURL, err := p.seasonsURL(rawURL)
+	if err != nil {
+		return nil, err
 	}
-	body, err := p.fetch(ctx, "https://"+p.effectiveDomain()+"/series/"+m[2]+"/seasons", nil)
+	body, err := p.fetch(ctx, pageURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -321,14 +325,17 @@ func (p *plugin) SeasonCatalog(ctx context.Context, rawURL string) ([]registry.S
 // listing (/series/<slug>/seasons) — the same page SeasonCatalog reads.
 // Check uses this (not the landing page) so it sees every released episode,
 // including older ones that have scrolled off the landing page's
-// recent-episodes widget. Falls back to the raw URL if the slug can't be
-// extracted (defensive; urlPattern already gated CanParse at add time).
-func (p *plugin) seasonsURL(rawURL string) string {
+// recent-episodes widget. A URL without a slug is an error, never fetched as
+// it is: a topic stored before the slug pattern was tightened can hold one, and
+// fetching it would bypass the active domain and HTTPS.
+func (p *plugin) seasonsURL(rawURL string) (string, error) {
 	m := urlPattern.FindStringSubmatch(rawURL)
 	if m == nil {
-		return rawURL
+		// The URL stays out of the message: it reaches logs, last_error and
+		// notifications, and a stored query can hold a private token.
+		return "", errors.New("lostfilm: not a series URL; the link must include a series slug")
 	}
-	return "https://" + p.effectiveDomain() + "/series/" + m[2] + "/seasons"
+	return "https://" + p.effectiveDomain() + "/series/" + m[2] + "/seasons", nil
 }
 
 // fetch is the simpler GET used by Check to retrieve the series page.
