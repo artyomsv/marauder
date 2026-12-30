@@ -3,6 +3,7 @@ package lostfilm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -330,7 +331,9 @@ func (p *plugin) SeasonCatalog(ctx context.Context, rawURL string) ([]registry.S
 func (p *plugin) seasonsURL(rawURL string) (string, error) {
 	m := urlPattern.FindStringSubmatch(rawURL)
 	if m == nil {
-		return "", fmt.Errorf("lostfilm: not a series URL: %s", rawURL)
+		// The URL stays out of the message: it reaches logs, last_error and
+		// notifications, and a stored query can hold a private token.
+		return "", errors.New("lostfilm: not a series URL; the link must include a series slug")
 	}
 	return "https://" + p.effectiveDomain() + "/series/" + m[2] + "/seasons", nil
 }

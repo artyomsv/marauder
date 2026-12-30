@@ -149,6 +149,9 @@ func TestCheck_URLWithoutSlug_ErrorsWithoutRequest(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not a series URL") {
 		t.Errorf("err = %v, want a not-a-series-URL error", err)
 	}
+	if err != nil && strings.Contains(err.Error(), "ref=sq") {
+		t.Errorf("err = %v, must not contain the stored URL", err)
+	}
 	if requests != 0 {
 		t.Errorf("requests = %d, want 0", requests)
 	}
