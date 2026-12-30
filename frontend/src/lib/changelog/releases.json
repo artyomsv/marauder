@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "1.37.1",
+      "date": "2026-12-30",
+      "entries": [
+        {
+          "type": "fixed",
+          "headline": "LostFilm links with extra text such as ?ref=… show all seasons",
+          "refs": []
+        }
+      ]
+    },
+    {
       "version": "1.37.0",
       "date": "2026-12-22",
       "entries": [
