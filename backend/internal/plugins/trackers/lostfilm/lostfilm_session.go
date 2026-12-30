@@ -38,7 +38,10 @@ const (
 // urlPattern is host-agnostic; CanParse gates the captured host against the
 // known + admin-configured domain allowlist (the SSRF barrier — see
 // registry.DomainAllowed). Group 1 is the host, group 2 is the slug.
-var urlPattern = regexp.MustCompile(`^https?://(?:www\.)?([^/]+)/series/([^/]+)/?`)
+// The slug stops at ? and #: a shared link such as /series/9-1-1?ref=sq must
+// not put "/seasons" inside the query, where the site ignores it and serves
+// the landing page with only the newest episodes.
+var urlPattern = regexp.MustCompile(`^https?://(?:www\.)?([^/]+)/series/([^/?#]+)/?`)
 
 // knownDomains is the compiled-in set of LostFilm mirrors. Combined with
 // admin-configured custom domains (via the resolver) it forms the runtime

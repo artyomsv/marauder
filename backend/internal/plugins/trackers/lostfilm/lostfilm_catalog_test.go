@@ -50,3 +50,27 @@ func TestSeasonCatalog_RejectsNonSeriesURL(t *testing.T) {
 		t.Error("want error for non-series URL")
 	}
 }
+
+func TestSeriesURL_IgnoresQueryAndFragment(t *testing.T) {
+	p := &plugin{sessions: forumcommon.New(), domain: "www.lostfilm.tv"}
+	const want = "https://www.lostfilm.tv/series/9-1-1/seasons"
+	for _, raw := range []string{
+		"https://lostfilm.tv/series/9-1-1",
+		"https://lostfilm.tv/series/9-1-1?ref=sq",
+		"https://lostfilm.tv/series/9-1-1/?ref=sq",
+		"https://lostfilm.tv/series/9-1-1#top",
+		"https://lostfilm.tv/series/9-1-1/seasons?ref=sq",
+	} {
+		if got := p.seasonsURL(raw); got != want {
+			t.Errorf("seasonsURL(%q) = %q, want %q", raw, got, want)
+		}
+		topic, err := p.Parse(context.Background(), raw)
+		if err != nil {
+			t.Errorf("Parse(%q): %v", raw, err)
+			continue
+		}
+		if got := topic.Extra["slug"]; got != "9-1-1" {
+			t.Errorf("Parse(%q) slug = %v, want 9-1-1", raw, got)
+		}
+	}
+}
