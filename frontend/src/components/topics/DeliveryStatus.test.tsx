@@ -90,6 +90,26 @@ describe("DeliveryStatus", () => {
     expect(await screen.findByText("Season 2 · 1/1")).toBeInTheDocument();
   });
 
+  it("shows a season pack as its episode range and counts its episodes", async () => {
+    const at = "2026-05-30T00:00:00Z";
+    mockApi.topicStatus.mockResolvedValue({
+      client_supports_status: true,
+      deliveries: [
+        { label: "s01e01", infohash: "p1", delivered_at: at, state: "seeding", percent_done: 1, episodes: [1, 2, 3] },
+        { label: "s02e01", infohash: "p2", delivered_at: at, state: "downloading", percent_done: 0.5, episodes: [1, 2, 4] },
+        // E02 came alone too: it counts once.
+        { label: "s02e02", infohash: "s2e2", delivered_at: at, state: "seeding", percent_done: 1 },
+      ],
+    });
+    render(<DeliveryStatus topicId="t1" />, { wrapper: wrap() });
+
+    expect(await screen.findByText("Season 1 · 3/3")).toBeInTheDocument();
+    expect(screen.getByText("E01–E03")).toBeInTheDocument();
+    expect(screen.getByText("Season 2 · 1/3")).toBeInTheDocument();
+    expect(screen.getByText("E01–E02, E04")).toBeInTheDocument();
+    expect(screen.getByText("6 delivered")).toBeInTheDocument();
+  });
+
   it("shows delivered-only labels when the client lacks live status", async () => {
     mockApi.topicStatus.mockResolvedValue({
       client_supports_status: false,

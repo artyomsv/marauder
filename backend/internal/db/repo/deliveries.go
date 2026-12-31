@@ -159,14 +159,18 @@ func encodeFiles(files []domain.TorrentFile) (any, error) {
 	return raw, nil
 }
 
-// ListForTopic returns a topic's deliveries, newest first.
+// ListForTopic returns a topic's deliveries, newest first. Files is read only
+// for a delivery labelled as an episode (s01e01), where it tells a season pack
+// from one episode; elsewhere it stays nil, because a list can hold thousands
+// of files and the status endpoint polls this query.
 func (r *Deliveries) ListForTopic(ctx context.Context, topicID uuid.UUID) ([]*domain.TopicDelivery, error) {
 	// A pending import that nobody asks about any more would be a promise
 	// without an answer, so it reads as not watched.
 	const q = `
 SELECT id, topic_id, infohash, label, client_id, delivered_at,
        CASE WHEN d.import_state = 'pending' AND NOT (` + importWatched + `) THEN '' ELSE d.import_state END,
-       import_detail
+       import_detail,
+       CASE WHEN d.label ~* '^s[0-9]+e[0-9]+$' THEN d.files END
 FROM topic_deliveries d
 WHERE topic_id = $1
 ORDER BY delivered_at DESC`
@@ -180,8 +184,14 @@ ORDER BY delivered_at DESC`
 		var d domain.TopicDelivery
 		var clientID *uuid.UUID
 		var deliveredAt time.Time
-		if err := rows.Scan(&d.ID, &d.TopicID, &d.Infohash, &d.Label, &clientID, &deliveredAt, &d.ImportState, &d.ImportDetail); err != nil {
+		var files []byte
+		if err := rows.Scan(&d.ID, &d.TopicID, &d.Infohash, &d.Label, &clientID, &deliveredAt, &d.ImportState, &d.ImportDetail, &files); err != nil {
 			return nil, fmt.Errorf("deliveries: scan: %w", err)
+		}
+		if files != nil {
+			if err := json.Unmarshal(files, &d.Files); err != nil {
+				return nil, fmt.Errorf("deliveries: decode files: %w", err)
+			}
 		}
 		d.ClientID = clientID
 		d.DeliveredAt = deliveredAt

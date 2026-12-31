@@ -367,6 +367,9 @@ export interface DeliveryStatus {
   delivered_at: string;
   state: string;
   percent_done: number | null;
+  // Every episode of a season pack, ascending; absent when the label names
+  // the only one.
+  episodes?: number[];
   // What Sonarr did with it; empty when nobody asks. The detail is the
   // imported episodes or Sonarr's reason.
   import_state?: "" | "pending" | "imported" | "blocked";

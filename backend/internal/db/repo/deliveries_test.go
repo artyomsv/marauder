@@ -111,8 +111,8 @@ func TestDeliveries_ListForTopic(t *testing.T) {
 	clientID := uuid.New()
 	now := time.Date(2026, 5, 30, 12, 0, 0, 0, time.UTC)
 
-	rows := pgxmock.NewRows([]string{"id", "topic_id", "infohash", "label", "client_id", "delivered_at", "import_state", "import_detail"}).
-		AddRow(id1, topicID, "hash1", "s01e01", &clientID, now, domain.ImportBlocked, "TEST reason")
+	rows := pgxmock.NewRows([]string{"id", "topic_id", "infohash", "label", "client_id", "delivered_at", "import_state", "import_detail", "files"}).
+		AddRow(id1, topicID, "hash1", "s01e01", &clientID, now, domain.ImportBlocked, "TEST reason", []byte(`[{"path":"TEST.S01E01.mkv","size":1}]`))
 	mock.ExpectQuery(`SELECT id, topic_id, infohash, label, client_id, delivered_at`).
 		WithArgs(topicID).
 		WillReturnRows(rows)
@@ -132,6 +132,9 @@ func TestDeliveries_ListForTopic(t *testing.T) {
 	}
 	if got[0].ClientID == nil || *got[0].ClientID != clientID {
 		t.Errorf("client id not scanned: %+v", got[0].ClientID)
+	}
+	if len(got[0].Files) != 1 || got[0].Files[0].Path != "TEST.S01E01.mkv" {
+		t.Errorf("files not decoded: %+v", got[0].Files)
 	}
 }
 

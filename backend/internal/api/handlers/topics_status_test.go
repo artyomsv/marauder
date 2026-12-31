@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -92,6 +93,7 @@ type statusResp struct {
 		DeliveredAt time.Time `json:"delivered_at"`
 		State       string    `json:"state"`
 		PercentDone *float64  `json:"percent_done"`
+		Episodes    []int     `json:"episodes"`
 	} `json:"deliveries"`
 }
 
@@ -178,5 +180,51 @@ func TestTopicsStatus_NoCapability_DeliveredOnly(t *testing.T) {
 	}
 	if len(resp.Deliveries) != 1 || resp.Deliveries[0].State != "delivered" {
 		t.Errorf("deliveries = %+v, want one delivered item", resp.Deliveries)
+	}
+}
+
+func TestTopicsStatus_SeasonPackListsItsEpisodes(t *testing.T) {
+	files := func(paths ...string) []domain.TorrentFile {
+		out := make([]domain.TorrentFile, 0, len(paths))
+		for _, p := range paths {
+			out = append(out, domain.TorrentFile{Path: p, Size: 1})
+		}
+		return out
+	}
+	tests := []struct {
+		name  string
+		label string
+		files []domain.TorrentFile
+		want  []int
+	}{
+		{"pack out of order, with an extra", "s01e01", files("TEST.S01E03.mkv", "TEST.S01E01.mkv", "TEST.S01E02.mkv", "readme.txt"), []int{1, 2, 3}},
+		{"pack with a gap", "s02e01", files("TEST.S02E01.mkv", "TEST.S02E03.mkv"), []int{1, 3}},
+		{"one episode with subtitles", "s01e04", files("TEST.S01E04.mkv", "TEST.S01E04.srt"), nil},
+		{"one file", "s01e05", files("TEST.S01E05.mkv"), nil},
+		{"unknown files", "s01e06", nil, nil},
+		{"file names without episodes", "s01e07", files("TEST a.mkv", "TEST b.mkv"), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			topicID := uuid.New()
+			h := &Topics{
+				Topics: &fakeTopicStore{getByID: &domain.Topic{ID: topicID, DisplayName: "TEST Show"}},
+				Deliveries: &fakeDeliveriesStore{items: []*domain.TopicDelivery{
+					{Infohash: "aaa", Label: tt.label, DeliveredAt: time.Now(), Files: tt.files},
+				}},
+				Clients: &fakeClientsLookup{},
+				Master:  passthroughDecryptor{},
+				BaseURL: "http://test",
+			}
+			w := httptest.NewRecorder()
+			h.Status(w, withURLParam(authedReq(t, uuid.New(), nil), "id", topicID.String()))
+			var resp statusResp
+			if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+				t.Fatalf("decode: %v; body %s", err, w.Body.String())
+			}
+			if len(resp.Deliveries) != 1 || !slices.Equal(resp.Deliveries[0].Episodes, tt.want) {
+				t.Errorf("deliveries = %+v, want episodes %v", resp.Deliveries, tt.want)
+			}
+		})
 	}
 }
