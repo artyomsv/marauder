@@ -7,7 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
+
+	"github.com/artyomsv/marauder/backend/internal/releasetitle"
 )
 
 // ImportFile is a video file of a finished download as Sonarr sees it.
@@ -33,8 +34,7 @@ func (f ImportFile) rejectedAsSample() bool {
 
 // namedSample reports the word "sample" in the file's name or folders.
 func (f ImportFile) namedSample() bool {
-	words := strings.FieldsFunc(strings.ToLower(f.RelativePath), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-	return slices.Contains(words, "sample") || slices.Contains(words, "samples")
+	return releasetitle.NamedSample(f.RelativePath)
 }
 
 // ImportAssignment says what a file is. The same shape asks Sonarr for its

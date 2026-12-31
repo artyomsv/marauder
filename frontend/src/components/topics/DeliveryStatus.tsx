@@ -7,6 +7,12 @@ import { QK } from "@/lib/queryKeys";
 import { useT } from "@/i18n";
 import { useSseStatus } from "@/lib/sse-status";
 import { cn } from "@/lib/utils";
+import {
+  classify,
+  formatEpisodes,
+  groupDeliveries,
+  type DeliveryKind,
+} from "@/components/topics/delivery-groups";
 import { ImportResults } from "./ImportResults";
 
 interface DeliveryStatusProps {
@@ -36,18 +42,6 @@ export function pollInterval(
   return active ? ACTIVE_POLL_MS : IDLE_POLL_MS;
 }
 
-// Episodic labels are "sNNeNN" (LostFilm). Anything else (a RuTracker
-// release name, etc.) is a single-torrent delivery shown ungrouped.
-const SEASON_EP_RE = /^s(\d+)e(\d+)$/i;
-
-type Kind = "downloading" | "finished" | "delivered";
-
-function classify(d: Delivery): Kind {
-  if (d.percent_done == null) return "delivered";
-  if (d.percent_done >= 1 || d.state === "seeding") return "finished";
-  return "downloading";
-}
-
 // Short, locale-aware date for delivery timestamps (e.g. "Jun 26").
 function fmtDate(iso: string): string {
   const d = new Date(iso);
@@ -59,37 +53,6 @@ function fmtDate(iso: string): string {
 function newestDeliveredAt(ds: Delivery[]): string {
   if (ds.length === 0) return "";
   return ds.reduce((a, b) => (a.delivered_at > b.delivered_at ? a : b)).delivered_at;
-}
-
-interface SeasonGroup {
-  season: number;
-  items: { delivery: Delivery; episode: number }[];
-}
-
-// group splits deliveries into per-season episode groups (sorted by season,
-// then episode ascending) plus a flat list of non-episodic releases.
-function group(deliveries: Delivery[]): { seasons: SeasonGroup[]; loose: Delivery[] } {
-  const bySeason = new Map<number, { delivery: Delivery; episode: number }[]>();
-  const loose: Delivery[] = [];
-  for (const d of deliveries) {
-    const m = SEASON_EP_RE.exec(d.label.trim());
-    if (!m) {
-      loose.push(d);
-      continue;
-    }
-    const season = parseInt(m[1], 10);
-    const episode = parseInt(m[2], 10);
-    const bucket = bySeason.get(season) ?? [];
-    bucket.push({ delivery: d, episode });
-    bySeason.set(season, bucket);
-  }
-  const seasons = [...bySeason.entries()]
-    .map(([season, items]) => ({
-      season,
-      items: items.sort((a, b) => a.episode - b.episode),
-    }))
-    .sort((a, b) => a.season - b.season);
-  return { seasons, loose };
 }
 
 // DeliveryStatus shows what a topic has pushed to its client. For series it
@@ -114,31 +77,30 @@ export function DeliveryStatus({ topicId }: DeliveryStatusProps) {
   const deliveries = data?.deliveries ?? [];
   if (deliveries.length === 0) return null;
 
-  const { seasons, loose } = group(deliveries);
+  const { seasons, loose } = groupDeliveries(deliveries);
+  // Episodes, not torrents: a season pack is one torrent with many.
+  const count = seasons.reduce((n, g) => n + g.total, loose.length);
 
   return (
     <div className="mt-1.5 flex flex-col gap-1">
       <span className="text-xs text-muted-foreground">
-        {t("topics.delivery.count", { n: deliveries.length })}
+        {t("topics.delivery.count", { n: count })}
       </span>
-      {seasons.map((g) => {
-        const done = g.items.filter((it) => classify(it.delivery) !== "downloading").length;
-        return (
-          <div key={g.season} className="flex flex-wrap items-center gap-1">
-            <span className="text-xs font-medium text-muted-foreground">
-              {t("topics.delivery.season", { n: g.season })} · {done}/{g.items.length}
-            </span>
-            {g.items.map(({ delivery, episode }) => (
-              <DeliveryChip
-                key={delivery.infohash}
-                delivery={delivery}
-                label={`E${String(episode).padStart(2, "0")}`}
-                t={t}
-              />
-            ))}
-          </div>
-        );
-      })}
+      {seasons.map((g) => (
+        <div key={g.season} className="flex flex-wrap items-center gap-1">
+          <span className="text-xs font-medium text-muted-foreground">
+            {t("topics.delivery.season", { n: g.season })} · {g.done}/{g.total}
+          </span>
+          {g.items.map(({ delivery, episodes }) => (
+            <DeliveryChip
+              key={delivery.infohash}
+              delivery={delivery}
+              label={formatEpisodes(episodes, t)}
+              t={t}
+            />
+          ))}
+        </div>
+      ))}
       {loose.length > 0 && (
         <div className="flex flex-col gap-1">
           {loose.length >= 2 && (
@@ -176,7 +138,7 @@ interface DeliveryChipProps {
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
 
-const CHIP_STYLE: Record<Kind, string> = {
+const CHIP_STYLE: Record<DeliveryKind, string> = {
   downloading: "border-primary/40 text-primary",
   finished: "border-emerald-500/40 text-emerald-600 dark:text-emerald-400",
   delivered: "border-border text-muted-foreground",
@@ -215,7 +177,7 @@ function DeliveryChip({ delivery, label, copyable, t }: DeliveryChipProps) {
     >
       {kind === "downloading" && <Download className="size-3 shrink-0" />}
       {kind === "finished" && <CheckCircle2 className="size-3 shrink-0" />}
-      <span className={cn("min-w-0 truncate", copyable && "sm:max-w-[16rem]")}>{text}</span>
+      <span className={cn("min-w-0", copyable ? "truncate sm:max-w-[16rem]" : "break-words")}>{text}</span>
       {kind === "downloading" && (
         <span className="shrink-0">{Math.round((delivery.percent_done ?? 0) * 100)}%</span>
       )}
