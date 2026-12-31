@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "1.37.2",
+      "date": "2026-12-31",
+      "entries": [
+        {
+          "type": "fixed",
+          "headline": "A season that came as one torrent shows all its episodes",
+          "refs": []
+        }
+      ]
+    },
+    {
       "version": "1.37.1",
       "date": "2026-12-30",
       "entries": [
