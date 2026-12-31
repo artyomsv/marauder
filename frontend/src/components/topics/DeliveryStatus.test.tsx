@@ -110,6 +110,22 @@ describe("DeliveryStatus", () => {
     expect(screen.getByText("6 delivered")).toBeInTheDocument();
   });
 
+  it("counts a delivery without live progress as done only when it was seen to finish", async () => {
+    const at = "2026-05-30T00:00:00Z";
+    mockApi.topicStatus.mockResolvedValue({
+      client_supports_status: true,
+      deliveries: [
+        // The client did not answer: one pack had finished, the other had not.
+        { label: "s01e01", infohash: "p1", delivered_at: at, state: "delivered", percent_done: null, completed: true, episodes: [1, 2] },
+        { label: "s02e01", infohash: "p2", delivered_at: at, state: "delivered", percent_done: null, completed: false, episodes: [1, 2] },
+      ],
+    });
+    render(<DeliveryStatus topicId="t1" />, { wrapper: wrap() });
+
+    expect(await screen.findByText("Season 1 · 2/2")).toBeInTheDocument();
+    expect(screen.getByText("Season 2 · 0/2")).toBeInTheDocument();
+  });
+
   it("shows delivered-only labels when the client lacks live status", async () => {
     mockApi.topicStatus.mockResolvedValue({
       client_supports_status: false,

@@ -170,7 +170,8 @@ func (r *Deliveries) ListForTopic(ctx context.Context, topicID uuid.UUID) ([]*do
 SELECT id, topic_id, infohash, label, client_id, delivered_at,
        CASE WHEN d.import_state = 'pending' AND NOT (` + importWatched + `) THEN '' ELSE d.import_state END,
        import_detail,
-       CASE WHEN d.label ~* '^s[0-9]+e[0-9]+$' THEN d.files END
+       CASE WHEN d.label ~* '^s[0-9]+e[0-9]+$' THEN d.files END,
+       d.completed_at IS NOT NULL
 FROM topic_deliveries d
 WHERE topic_id = $1
 ORDER BY delivered_at DESC`
@@ -185,7 +186,7 @@ ORDER BY delivered_at DESC`
 		var clientID *uuid.UUID
 		var deliveredAt time.Time
 		var files []byte
-		if err := rows.Scan(&d.ID, &d.TopicID, &d.Infohash, &d.Label, &clientID, &deliveredAt, &d.ImportState, &d.ImportDetail, &files); err != nil {
+		if err := rows.Scan(&d.ID, &d.TopicID, &d.Infohash, &d.Label, &clientID, &deliveredAt, &d.ImportState, &d.ImportDetail, &files, &d.Completed); err != nil {
 			return nil, fmt.Errorf("deliveries: scan: %w", err)
 		}
 		if files != nil {

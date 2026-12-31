@@ -12,7 +12,7 @@ import {
   formatEpisodes,
   groupDeliveries,
   type DeliveryKind,
-} from "./delivery-groups";
+} from "@/components/topics/delivery-groups";
 import { ImportResults } from "./ImportResults";
 
 interface DeliveryStatusProps {
@@ -77,7 +77,7 @@ export function DeliveryStatus({ topicId }: DeliveryStatusProps) {
   const deliveries = data?.deliveries ?? [];
   if (deliveries.length === 0) return null;
 
-  const { seasons, loose } = groupDeliveries(deliveries);
+  const { seasons, loose } = groupDeliveries(deliveries, data?.client_supports_status ?? false);
   // Episodes, not torrents: a season pack is one torrent with many.
   const count = seasons.reduce((n, g) => n + g.total, loose.length);
 
@@ -95,7 +95,7 @@ export function DeliveryStatus({ topicId }: DeliveryStatusProps) {
             <DeliveryChip
               key={delivery.infohash}
               delivery={delivery}
-              label={formatEpisodes(episodes)}
+              label={formatEpisodes(episodes, t)}
               t={t}
             />
           ))}
@@ -177,7 +177,7 @@ function DeliveryChip({ delivery, label, copyable, t }: DeliveryChipProps) {
     >
       {kind === "downloading" && <Download className="size-3 shrink-0" />}
       {kind === "finished" && <CheckCircle2 className="size-3 shrink-0" />}
-      <span className={cn("min-w-0 truncate", copyable && "sm:max-w-[16rem]")}>{text}</span>
+      <span className={cn("min-w-0", copyable ? "truncate sm:max-w-[16rem]" : "break-words")}>{text}</span>
       {kind === "downloading" && (
         <span className="shrink-0">{Math.round((delivery.percent_done ?? 0) * 100)}%</span>
       )}

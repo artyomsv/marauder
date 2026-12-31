@@ -203,6 +203,10 @@ type TopicDelivery struct {
 	// magnet delivery, a delivery from before migration 0017, or a torrent
 	// whose list could not be read or was too long to store.
 	Files []TorrentFile
+	// Completed is true once the progress watcher saw the download finish. A
+	// client without live status never reports that, so it stays false there.
+	// Filled by Deliveries.ListForTopic.
+	Completed bool
 	// ImportState is what Sonarr did with the delivery, empty when nobody
 	// asks. ImportDetail is the imported episodes or Sonarr's reason.
 	ImportState  ImportState

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/artyomsv/marauder/backend/internal/domain"
 )
@@ -84,6 +85,12 @@ func VideoFiles(files []domain.TorrentFile) []string {
 		}
 	}
 	return out
+}
+
+// NamedSample reports the word "sample" in a file's name or folders.
+func NamedSample(file string) bool {
+	words := strings.FieldsFunc(strings.ToLower(file), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	return slices.Contains(words, "sample") || slices.Contains(words, "samples")
 }
 
 // number is strconv.Atoi for a string a pattern already limited to digits.

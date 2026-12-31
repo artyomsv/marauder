@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/artyomsv/marauder/backend/internal/domain"
@@ -12,23 +13,37 @@ import (
 // the same season torrent: one infohash, so one delivery, labelled with the
 // first episode. Nil means the label says it all, or the files are unknown.
 func packEpisodes(d *domain.TopicDelivery) []int {
-	if len(d.Files) < 2 {
+	if len(d.Files) == 0 {
 		return nil
 	}
 	season, _, ok := releasetitle.FileEpisodes(d.Label, "")
 	if !ok {
 		return nil
 	}
-	var out []int
-	for _, file := range releasetitle.VideoFiles(d.Files) {
-		if s, episodes, ok := releasetitle.FileEpisodes(file, d.Label); ok && s == season {
-			out = append(out, episodes...)
+	seen := map[int]struct{}{}
+	for _, file := range fullVideos(d.Files) {
+		s, episodes, ok := releasetitle.FileEpisodes(file, d.Label)
+		if !ok || s != season {
+			continue
+		}
+		for _, e := range episodes {
+			seen[e] = struct{}{}
 		}
 	}
-	slices.Sort(out)
-	out = slices.Compact(out)
-	if len(out) < 2 {
+	if len(seen) < 2 {
 		return nil
 	}
-	return out
+	return slices.Sorted(maps.Keys(seen))
+}
+
+// fullVideos returns the videos that can be a whole episode: not empty files
+// and not samples. When every video is named a sample, the word is part of the
+// series title, so all of them count.
+func fullVideos(files []domain.TorrentFile) []string {
+	videos := releasetitle.VideoFiles(slices.DeleteFunc(slices.Clone(files), func(f domain.TorrentFile) bool { return f.Size == 0 }))
+	full := slices.DeleteFunc(slices.Clone(videos), releasetitle.NamedSample)
+	if len(full) == 0 {
+		return videos
+	}
+	return full
 }

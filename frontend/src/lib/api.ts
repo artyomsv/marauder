@@ -367,6 +367,9 @@ export interface DeliveryStatus {
   delivered_at: string;
   state: string;
   percent_done: number | null;
+  // The download was seen to finish; still true when the client is unreachable
+  // or has dropped the torrent. Never set for a client without live status.
+  completed?: boolean;
   // Every episode of a season pack, ascending; absent when the label names
   // the only one.
   episodes?: number[];

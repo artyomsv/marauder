@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -187,7 +188,11 @@ func TestTopicsStatus_SeasonPackListsItsEpisodes(t *testing.T) {
 	files := func(paths ...string) []domain.TorrentFile {
 		out := make([]domain.TorrentFile, 0, len(paths))
 		for _, p := range paths {
-			out = append(out, domain.TorrentFile{Path: p, Size: 1})
+			size := int64(1)
+			if strings.Contains(p, "EMPTY") {
+				size = 0
+			}
+			out = append(out, domain.TorrentFile{Path: p, Size: size})
 		}
 		return out
 	}
@@ -201,6 +206,11 @@ func TestTopicsStatus_SeasonPackListsItsEpisodes(t *testing.T) {
 		{"pack with a gap", "s02e01", files("TEST.S02E01.mkv", "TEST.S02E03.mkv"), []int{1, 3}},
 		{"one episode with subtitles", "s01e04", files("TEST.S01E04.mkv", "TEST.S01E04.srt"), nil},
 		{"one file", "s01e05", files("TEST.S01E05.mkv"), nil},
+		{"one file with several episodes", "s01e01", files("TEST.S01E01-E03.mkv"), []int{1, 2, 3}},
+		{"the same episodes twice", "s01e01", files("a/TEST.S01E01-E02.mkv", "b/TEST.S01E01-E02.mkv"), []int{1, 2}},
+		{"empty video", "s01e01", files("TEST.S01E01.mkv", "TEST.S01E02.EMPTY.mkv"), nil},
+		{"sample", "s01e01", files("TEST.S01E01.mkv", "Samples/TEST.S01E02-sample.mkv"), nil},
+		{"series called sample", "s01e01", files("The.Sample.S01E01.mkv", "The.Sample.S01E02.mkv"), []int{1, 2}},
 		{"unknown files", "s01e06", nil, nil},
 		{"file names without episodes", "s01e07", files("TEST a.mkv", "TEST b.mkv"), nil},
 	}
@@ -210,7 +220,7 @@ func TestTopicsStatus_SeasonPackListsItsEpisodes(t *testing.T) {
 			h := &Topics{
 				Topics: &fakeTopicStore{getByID: &domain.Topic{ID: topicID, DisplayName: "TEST Show"}},
 				Deliveries: &fakeDeliveriesStore{items: []*domain.TopicDelivery{
-					{Infohash: "aaa", Label: tt.label, DeliveredAt: time.Now(), Files: tt.files},
+					{Infohash: "aaa", Label: tt.label, DeliveredAt: time.Now(), Files: tt.files, Completed: true},
 				}},
 				Clients: &fakeClientsLookup{},
 				Master:  passthroughDecryptor{},
@@ -224,6 +234,13 @@ func TestTopicsStatus_SeasonPackListsItsEpisodes(t *testing.T) {
 			}
 			if len(resp.Deliveries) != 1 || !slices.Equal(resp.Deliveries[0].Episodes, tt.want) {
 				t.Errorf("deliveries = %+v, want episodes %v", resp.Deliveries, tt.want)
+			}
+			// Absent, not null, when the label says it all.
+			if got := strings.Contains(w.Body.String(), `"episodes"`); got != (tt.want != nil) {
+				t.Errorf("episodes key present = %v, body %s", got, w.Body.String())
+			}
+			if !strings.Contains(w.Body.String(), `"completed":true`) {
+				t.Errorf("completed missing, body %s", w.Body.String())
 			}
 		})
 	}

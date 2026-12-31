@@ -602,6 +602,9 @@ type deliveryStatusItem struct {
 	DeliveredAt time.Time `json:"delivered_at"`
 	State       string    `json:"state"`
 	PercentDone *float64  `json:"percent_done"`
+	// Completed is the recorded end of the download. It stays true when the
+	// client does not answer, or has dropped the finished torrent.
+	Completed bool `json:"completed"`
 	// Every episode of a season pack; absent when Label names the only one.
 	Episodes []int `json:"episodes,omitempty"`
 	// What Sonarr did with it: "", pending, imported or blocked.
@@ -656,6 +659,7 @@ func (h *Topics) Status(w http.ResponseWriter, r *http.Request) {
 			Infohash:    d.Infohash,
 			DeliveredAt: d.DeliveredAt,
 			State:       "delivered",
+			Completed:   d.Completed,
 			Episodes:    packEpisodes(d),
 
 			ImportState:  string(d.ImportState),
