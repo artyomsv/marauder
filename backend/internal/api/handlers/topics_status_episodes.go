@@ -36,14 +36,19 @@ func packEpisodes(d *domain.TopicDelivery) []int {
 	return slices.Sorted(maps.Keys(seen))
 }
 
+// sampleShare is how many times smaller than the largest file of the torrent a
+// file named "sample" must be to count as a preview.
+const sampleShare = 5
+
 // fullVideos returns the videos that can be a whole episode: not empty files
-// and not samples. When every video is named a sample, the word is part of the
-// series title, so all of them count.
+// and not previews. The word "sample" alone is not enough, since a series or
+// an episode can be called that; a preview is also much smaller.
 func fullVideos(files []domain.TorrentFile) []string {
-	videos := releasetitle.VideoFiles(slices.DeleteFunc(slices.Clone(files), func(f domain.TorrentFile) bool { return f.Size == 0 }))
-	full := slices.DeleteFunc(slices.Clone(videos), releasetitle.NamedSample)
-	if len(full) == 0 {
-		return videos
+	var largest int64
+	for _, f := range files {
+		largest = max(largest, f.Size)
 	}
-	return full
+	return releasetitle.VideoFiles(slices.DeleteFunc(slices.Clone(files), func(f domain.TorrentFile) bool {
+		return f.Size == 0 || (releasetitle.NamedSample(f.Path) && f.Size < largest/sampleShare)
+	}))
 }

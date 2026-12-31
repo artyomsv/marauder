@@ -112,9 +112,12 @@ func NewRouter(d Deps) http.Handler {
 		Audit:      d.AuditLog,
 		Remover:    clientremove.New(d.Clients, d.Master, d.Cfg.TrackerHTTPTimeout),
 		Settings:   d.Settings,
-		BaseURL:    d.Cfg.PublicBaseURL,
-		Emit:       d.Emit,
-		Log:        d.Log,
+
+		CompletionsRecorded: d.Cfg.ProgressWatcherEnabled,
+
+		BaseURL: d.Cfg.PublicBaseURL,
+		Emit:    d.Emit,
+		Log:     d.Log,
 	}
 	topicEventsH := &handlers.TopicEvents{
 		Events:  d.TopicEvents,

@@ -112,6 +112,9 @@ type Topics struct {
 	// Remover removes already-delivered torrents from their client on reset.
 	// Nil-safe (see torrentRemover).
 	Remover torrentRemover
+	// CompletionsRecorded says the progress watcher runs, so a delivery
+	// without a recorded completion has not finished as far as anyone saw.
+	CompletionsRecorded bool
 	// Settings supplies the instance-wide defaults a topic is created with
 	// when its creator sends no explicit choice. Nil-safe: without it a
 	// create falls back to the built-in defaults.
@@ -602,9 +605,9 @@ type deliveryStatusItem struct {
 	DeliveredAt time.Time `json:"delivered_at"`
 	State       string    `json:"state"`
 	PercentDone *float64  `json:"percent_done"`
-	// Completed is the recorded end of the download. It stays true when the
-	// client does not answer, or has dropped the finished torrent.
-	Completed bool `json:"completed"`
+	// Unfinished marks a delivery without a live figure whose download was
+	// never seen to finish, though its client would have reported that.
+	Unfinished bool `json:"unfinished"`
 	// Every episode of a season pack; absent when Label names the only one.
 	Episodes []int `json:"episodes,omitempty"`
 	// What Sonarr did with it: "", pending, imported or blocked.
@@ -652,6 +655,7 @@ func (h *Topics) Status(w http.ResponseWriter, r *http.Request) {
 
 	supportsStatus, live := h.liveStatus(r.Context(), topic, uid, deliveries)
 
+	completions := completionLookup{h: h, uid: uid, tracked: map[uuid.UUID]bool{}}
 	items := make([]deliveryStatusItem, 0, len(deliveries))
 	for _, d := range deliveries {
 		item := deliveryStatusItem{
@@ -659,7 +663,6 @@ func (h *Topics) Status(w http.ResponseWriter, r *http.Request) {
 			Infohash:    d.Infohash,
 			DeliveredAt: d.DeliveredAt,
 			State:       "delivered",
-			Completed:   d.Completed,
 			Episodes:    packEpisodes(d),
 
 			ImportState:  string(d.ImportState),
@@ -669,6 +672,8 @@ func (h *Topics) Status(w http.ResponseWriter, r *http.Request) {
 			pct := st.PercentDone
 			item.PercentDone = &pct
 			item.State = st.State
+		} else {
+			item.Unfinished = completions.unfinished(r.Context(), d)
 		}
 		items = append(items, item)
 	}

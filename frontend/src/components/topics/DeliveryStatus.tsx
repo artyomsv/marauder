@@ -77,7 +77,7 @@ export function DeliveryStatus({ topicId }: DeliveryStatusProps) {
   const deliveries = data?.deliveries ?? [];
   if (deliveries.length === 0) return null;
 
-  const { seasons, loose } = groupDeliveries(deliveries, data?.client_supports_status ?? false);
+  const { seasons, loose } = groupDeliveries(deliveries);
   // Episodes, not torrents: a season pack is one torrent with many.
   const count = seasons.reduce((n, g) => n + g.total, loose.length);
 

@@ -12,13 +12,11 @@ export function classify(d: DeliveryStatus): DeliveryKind {
   return "downloading";
 }
 
-// Without a live figure only the recorded completion proves a finished
-// download. A client that has no live status never records one, so there a
-// delivery counts as done, as it always has.
-function isDone(d: DeliveryStatus, clientSupportsStatus: boolean): boolean {
+// Without a live figure a delivery counts as done unless the backend knows it
+// never finished.
+function isDone(d: DeliveryStatus): boolean {
   const kind = classify(d);
-  if (kind === "delivered") return !clientSupportsStatus || d.completed === true;
-  return kind === "finished";
+  return kind === "finished" || (kind === "delivered" && !d.unfinished);
 }
 
 interface SeasonItem {
@@ -35,12 +33,8 @@ export interface SeasonGroup {
   done: number;
 }
 
-function toGroup(
-  season: number,
-  items: SeasonItem[],
-  clientSupportsStatus: boolean,
-): SeasonGroup {
-  const arrived = items.filter((it) => isDone(it.delivery, clientSupportsStatus));
+function toGroup(season: number, items: SeasonItem[]): SeasonGroup {
+  const arrived = items.filter((it) => isDone(it.delivery));
   return {
     season,
     items: items.sort((a, b) => a.episodes[0] - b.episodes[0]),
@@ -51,10 +45,10 @@ function toGroup(
 
 // groupDeliveries splits deliveries into per-season episode groups (sorted by
 // season, then episode ascending) plus a flat list of non-episodic releases.
-export function groupDeliveries(
-  deliveries: DeliveryStatus[],
-  clientSupportsStatus: boolean,
-): { seasons: SeasonGroup[]; loose: DeliveryStatus[] } {
+export function groupDeliveries(deliveries: DeliveryStatus[]): {
+  seasons: SeasonGroup[];
+  loose: DeliveryStatus[];
+} {
   const bySeason = new Map<number, SeasonItem[]>();
   const loose: DeliveryStatus[] = [];
   for (const delivery of deliveries) {
@@ -70,7 +64,7 @@ export function groupDeliveries(
     bySeason.set(season, bucket);
   }
   const seasons = [...bySeason.entries()]
-    .map(([season, items]) => toGroup(season, items, clientSupportsStatus))
+    .map(([season, items]) => toGroup(season, items))
     .sort((a, b) => a.season - b.season);
   return { seasons, loose };
 }
